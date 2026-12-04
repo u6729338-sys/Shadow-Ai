@@ -1,0 +1,89 @@
+# SHADOW AI — Git Ignore Rules
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE and editor settings
+.idea/
+.vscode/
+*.swp
+*.swo
+*.iml
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials/
+*_credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.python-version
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Flutter and Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+*.lock.tmp
+
+# Android build outputs and local configuration
+**/android/.gradle/
+**/android/local.properties
+**/android/key.properties
+**/android/app/release/
+*.jks
+*.keystore
+
+# Windows build outputs
+**/windows/flutter/ephemeral/
+*.exe
+*.msi
+
+# Logs and temporary files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+
+# Test and coverage outputs
+coverage/
+test-results/
+junit.xml
+
+# Local databases and user data
+*.db
+*.sqlite
+*.sqlite3
+local_data/
+user_data/
+backups/
+
+# Generated artifacts
+artifacts/
+*.dSYM/
