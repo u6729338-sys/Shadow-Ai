@@ -1,0 +1,171 @@
+
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.database import get_db, init_db
+from app.models import Conversation, Message
+from app.schemas import (
+    ChatResponse,
+    ConversationCreate,
+    ConversationResponse,
+    MessageCreate,
+    MessageResponse,
+)
+from app.providers.openai_compatible import AIProviderError
+from app.services.chat_service import process_chat
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    description="SHADOW Personal AI Intelligence System API",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+
+@app.get("/")
+def root():
+    return {
+        "name": settings.APP_NAME,
+        "status": "online",
+        "message": "SHADOW backend is running.",
+    }
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "healthy",
+        "service": settings.APP_NAME,
+    }
+
+
+@app.post(
+    "/api/v1/conversations",
+    response_model=ConversationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_conversation(
+    data: ConversationCreate,
+    db: Session = Depends(get_db),
+):
+    conversation = Conversation(title=data.title.strip())
+
+    db.add(conversation)
+    db.commit()
+    db.refresh(conversation)
+
+    return conversation
+
+
+@app.get(
+    "/api/v1/conversations",
+    response_model=list[ConversationResponse],
+)
+def list_conversations(db: Session = Depends(get_db)):
+    return (
+        db.query(Conversation)
+        .order_by(Conversation.updated_at.desc())
+        .all()
+    )
+
+
+@app.get(
+    "/api/v1/conversations/{conversation_id}/messages",
+    response_model=list[MessageResponse],
+)
+def get_messages(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+):
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id
+    ).first()
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        )
+
+    return (
+        db.query(Message)
+        .filter(Message.conversation_id == conversation_id)
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+
+
+@app.delete("/api/v1/conversations/{conversation_id}")
+def delete_conversation(
+    conversation_id: int,
+    db: Session = Depends(get_db),
+):
+    conversation = db.query(Conversation).filter(
+        Conversation.id == conversation_id
+    ).first()
+
+    if conversation is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        )
+
+    db.delete(conversation)
+    db.commit()
+
+    return {
+        "message": "Conversation deleted.",
+        "conversation_id": conversation_id,
+    }
+
+
+@app.post(
+    "/api/v1/chat",
+    response_model=ChatResponse,
+)
+async def chat(
+    data: MessageCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        conversation, user_message, assistant_message = await process_chat(
+            db=db,
+            content=data.content,
+            conversation_id=data.conversation_id,
+        )
+
+        return ChatResponse(
+            conversation_id=conversation.id,
+            user_message=user_message,
+            assistant_message=assistant_message,
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
+
+    except AIProviderError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        ) from exc
+
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="An internal SHADOW backend error occurred.",
+        ) from exc
