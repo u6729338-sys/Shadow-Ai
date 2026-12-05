@@ -140,18 +140,18 @@ def delete_conversation(
 async def chat(
     data: MessageCreate,
     db: Session = Depends(get_db),
-):
+):  
     try:
-        conversation, user_message, assistant_message = await process_chat(
+        result = await process_chat(
             db=db,
             content=data.content,
             conversation_id=data.conversation_id,
         )
 
         return ChatResponse(
-            conversation_id=conversation.id,
-            user_message=user_message,
-            assistant_message=assistant_message,
+            conversation_id=result["conversation"].id,
+            user_message=result["user_message"],
+            assistant_message=result["assistant_message"],
         )
 
     except ValueError as exc:
