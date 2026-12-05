@@ -35,10 +35,16 @@ def client():
 
     app.dependency_overrides[get_db] = override_get_db
 
+    # Do not enter the TestClient context manager.
+    # This prevents the application's startup lifespan from
+    # initializing the real development database during tests.
+    test_client = TestClient(app)
+
     try:
-        with TestClient(app) as test_client:
-            yield test_client
+        yield test_client
     finally:
         app.dependency_overrides.clear()
+        test_client.close()
         Base.metadata.drop_all(bind=test_engine)
         test_engine.dispose()
+        
