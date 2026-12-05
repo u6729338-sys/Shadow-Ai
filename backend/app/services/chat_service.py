@@ -34,14 +34,14 @@ def _keywords(text):
         "their", "there", "here", "just", "please"
     }
 
-    return {word for word in words if len(word) > 2 and word not in stop_words}
+    return {
+        word for word in words
+        if len(word) > 2 and word not in stop_words
+    }
 
 
 def _get_relevant_memories(db, user_message, limit=5):
     memories = db.query(Memory).all()
-
-    if not memories:
-        return []
 
     message_keywords = _keywords(user_message)
     scored_memories = []
@@ -79,14 +79,12 @@ def _build_memory_context(memories):
     ]
 
     for memory in memories:
-        lines.append(
-            f"- [{memory.category}] {memory.content}"
-        )
+        lines.append(f"- [{memory.category}] {memory.content}")
 
     return "\n".join(lines)
 
 
-def process_chat(db, content, conversation_id=None):
+async def process_chat(db, content, conversation_id=None):
     content = content.strip()
 
     if not content:
@@ -133,12 +131,9 @@ def process_chat(db, content, conversation_id=None):
             "content": message.content,
         })
 
-    messages.append({
-        "role": "user",
-        "content": content,
-    })
+    messages.append({"role": "user", "content": content})
 
-    assistant_reply = generate_response(messages)
+    assistant_reply = await generate_response(messages)
 
     user_message = Message(
         conversation_id=conversation.id,
@@ -167,4 +162,3 @@ def process_chat(db, content, conversation_id=None):
         "user_message": user_message,
         "assistant_message": assistant_message,
     }
-    
