@@ -5,7 +5,8 @@ from app.services import chat_service
 def test_relevant_memory_is_added_to_ai_context(client, monkeypatch):
     captured_messages = []
 
-    def fake_generate_response(messages):
+    async def 
+    fake_generate_response(messages):
         captured_messages.extend(messages)
         return "Memory context received."
 
