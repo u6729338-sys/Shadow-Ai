@@ -1,7 +1,6 @@
-
 from sqlalchemy.orm import Session
 
-from app.models import Conversation, Message
+from app.models import Conversation, Message, utc_now
 from app.providers.openai_compatible import generate_response
 
 
@@ -18,16 +17,16 @@ Your purpose is to help the user with:
 
 Operating principles:
 1. Be accurate, practical, and honest.
-2. Never claim to have performed an action that you did not perform.
-3. Clearly distinguish verified facts from assumptions.
+2. Never claim to have performed an action you did not perform.
+3. Distinguish verified facts from assumptions.
 4. Explain technical instructions step by step.
-5. Protect the user's privacy and data.
-6. Ask for confirmation before external or sensitive actions.
+5. Protect user privacy and data.
+6. Ask for confirmation before sensitive external actions.
 7. Never expose API keys, passwords, or private configuration.
 8. Admit uncertainty instead of inventing information.
 
 You are the first functional foundation of SHADOW.
-Do not pretend that tools or features are available when they are not.
+Never pretend unavailable tools or features are working.
 """
 
 
@@ -43,9 +42,11 @@ async def process_chat(
         raise ValueError("Message cannot be empty.")
 
     if conversation_id is not None:
-        conversation = db.query(Conversation).filter(
-            Conversation.id == conversation_id
-        ).first()
+        conversation = (
+            db.query(Conversation)
+            .filter(Conversation.id == conversation_id)
+            .first()
+        )
 
         if conversation is None:
             raise ValueError("Conversation not found.")
@@ -73,21 +74,16 @@ async def process_chat(
 
     for message in history:
         if message.role in ("user", "assistant"):
-            provider_messages.append(
-                {
-                    "role": message.role,
-                    "content": message.content,
-                }
-            )
+            provider_messages.append({
+                "role": message.role,
+                "content": message.content,
+            })
 
-    provider_messages.append(
-        {
-            "role": "user",
-            "content": content,
-        }
-    )
+    provider_messages.append({
+        "role": "user",
+        "content": content,
+    })
 
-    # Request the AI response before saving the new messages.
     assistant_content = await generate_response(provider_messages)
 
     user_message = Message(
@@ -102,10 +98,9 @@ async def process_chat(
         content=assistant_content,
     )
 
-    db.add(user_message)
-    db.add(assistant_message)
+    db.add_all([user_message, assistant_message])
 
-    conversation.updated_at = user_message.created_at
+    conversation.updated_at = utc_now()
 
     db.commit()
 
@@ -114,3 +109,4 @@ async def process_chat(
     db.refresh(assistant_message)
 
     return conversation, user_message, assistant_message
+    
