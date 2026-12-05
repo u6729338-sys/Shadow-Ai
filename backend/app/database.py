@@ -33,7 +33,9 @@ def get_db():
 
 
 def init_db():
-    # Import models so SQLAlchemy registers their tables.
+    # Register all database models before creating tables.
     from app import models  # noqa: F401
+    from app import memory_models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    
