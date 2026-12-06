@@ -1,4 +1,6 @@
 
+import asyncio
+
 import httpx
 import pytest
 
@@ -6,10 +8,9 @@ from app.providers import openai_compatible as provider
 
 
 class FakeAsyncClient:
-    def __init__(self, response=None, error=None, timeout=None):
+    def __init__(self, response=None, error=None):
         self.response = response
         self.error = error
-        self.timeout = timeout
 
     async def __aenter__(self):
         return self
@@ -27,7 +28,10 @@ def make_response(status_code=200, data=None):
     return httpx.Response(
         status_code,
         json=data or {},
-        request=httpx.Request("POST", "https://example.com/v1/chat/completions"),
+        request=httpx.Request(
+            "POST",
+            "https://example.com/v1/chat/completions",
+        ),
     )
 
 
@@ -47,8 +51,7 @@ def configure_provider(monkeypatch, response=None, error=None):
     )
 
 
-@pytest.mark.asyncio
-async def test_successful_provider_response(monkeypatch):
+def test_successful_provider_response(monkeypatch):
     configure_provider(
         monkeypatch,
         response=make_response(
@@ -60,15 +63,16 @@ async def test_successful_provider_response(monkeypatch):
         ),
     )
 
-    result = await provider.generate_response(
-        [{"role": "user", "content": "Hello"}]
+    result = asyncio.run(
+        provider.generate_response(
+            [{"role": "user", "content": "Hello"}]
+        )
     )
 
     assert result == "Hello from SHADOW"
 
 
-@pytest.mark.asyncio
-async def test_missing_api_key_returns_clear_error(monkeypatch):
+def test_missing_api_key_returns_clear_error(monkeypatch):
     monkeypatch.setattr(
         provider.settings,
         "AI_API_KEY",
@@ -76,40 +80,48 @@ async def test_missing_api_key_returns_clear_error(monkeypatch):
     )
 
     with pytest.raises(provider.AIProviderError, match="API key"):
-        await provider.generate_response(
-            [{"role": "user", "content": "Hello"}]
+        asyncio.run(
+            provider.generate_response(
+                [{"role": "user", "content": "Hello"}]
+            )
         )
 
 
-@pytest.mark.asyncio
-async def test_http_error_is_handled(monkeypatch):
-    response = make_response(
-        status_code=401,
-        data={"error": "Unauthorized"},
+def test_http_error_is_handled(monkeypatch):
+    configure_provider(
+        monkeypatch,
+        response=make_response(
+            status_code=401,
+            data={"error": "Unauthorized"},
+        ),
     )
-    configure_provider(monkeypatch, response=response)
 
     with pytest.raises(provider.AIProviderError, match="HTTP 401"):
-        await provider.generate_response(
-            [{"role": "user", "content": "Hello"}]
+        asyncio.run(
+            provider.generate_response(
+                [{"role": "user", "content": "Hello"}]
+            )
         )
 
 
-@pytest.mark.asyncio
-async def test_unexpected_response_format_is_handled(monkeypatch):
+def test_unexpected_response_format_is_handled(monkeypatch):
     configure_provider(
         monkeypatch,
         response=make_response(data={"unexpected": "format"}),
     )
 
-    with pytest.raises(provider.AIProviderError, match="unexpected response"):
-        await provider.generate_response(
-            [{"role": "user", "content": "Hello"}]
+    with pytest.raises(
+        provider.AIProviderError,
+        match="unexpected response",
+    ):
+        asyncio.run(
+            provider.generate_response(
+                [{"role": "user", "content": "Hello"}]
+            )
         )
 
 
-@pytest.mark.asyncio
-async def test_empty_provider_response_is_rejected(monkeypatch):
+def test_empty_provider_response_is_rejected(monkeypatch):
     configure_provider(
         monkeypatch,
         response=make_response(
@@ -118,34 +130,45 @@ async def test_empty_provider_response_is_rejected(monkeypatch):
     )
 
     with pytest.raises(provider.AIProviderError, match="empty response"):
-        await provider.generate_response(
-            [{"role": "user", "content": "Hello"}]
+        asyncio.run(
+            provider.generate_response(
+                [{"role": "user", "content": "Hello"}]
+            )
         )
 
 
-@pytest.mark.asyncio
-async def test_provider_timeout_is_handled(monkeypatch):
+def test_provider_timeout_is_handled(monkeypatch):
     configure_provider(
         monkeypatch,
         error=httpx.TimeoutException("Request timed out"),
     )
 
     with pytest.raises(provider.AIProviderError, match="timed out"):
-        await provider.generate_response(
-            [{"role": "user", "content": "Hello"}]
+        asyncio.run(
+            provider.generate_response(
+                [{"role": "user", "content": "Hello"}]
+            )
         )
 
 
-@pytest.mark.asyncio
-async def test_provider_connection_error_is_handled(monkeypatch):
-    request = httpx.Request("POST", "https://example.com/v1/chat/completions")
+def test_provider_connection_error_is_handled(monkeypatch):
+    request = httpx.Request(
+        "POST",
+        "https://example.com/v1/chat/completions",
+    )
 
     configure_provider(
         monkeypatch,
-        error=httpx.ConnectError("Connection failed", request=request),
+        error=httpx.ConnectError(
+            "Connection failed",
+            request=request,
+        ),
     )
 
     with pytest.raises(provider.AIProviderError, match="Could not connect"):
-        await provider.generate_response(
-            [{"role": "user", "content": "Hello"}]
+        asyncio.run(
+            provider.generate_response(
+                [{"role": "user", "content": "Hello"}]
+            )
         )
+        
