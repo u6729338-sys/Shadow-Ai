@@ -23,21 +23,21 @@ class Settings:
         "sqlite:///./shadow.db",
     )
 
-    AI_PROVIDER = os.getenv(
-        "AI_PROVIDER",
-        "openai_compatible",
-    )
+    AI_PROVIDER = os.getenv("AI_PROVIDER", "openrouter")
 
-    AI_API_KEY = os.getenv("AI_API_KEY", "").strip()
+    AI_API_KEY = os.getenv(
+        "OPENROUTER_API_KEY",
+        os.getenv("AI_API_KEY", ""),
+    ).strip()
 
     AI_BASE_URL = os.getenv(
         "AI_BASE_URL",
-        "https://api.openai.com/v1",
+        "https://openrouter.ai/api/v1",
     ).rstrip("/")
 
     AI_MODEL = os.getenv(
         "AI_MODEL",
-        "gpt-4o-mini",
+        "openrouter/free",
     )
 
     AI_TIMEOUT = float(os.getenv("AI_TIMEOUT", "60"))
