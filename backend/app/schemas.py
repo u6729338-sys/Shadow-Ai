@@ -11,6 +11,11 @@ class MessageCreate(BaseModel):
         max_length=20000,
     )
     conversation_id: Optional[int] = None
+    model_id: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+    )
 
 
 class MessageResponse(BaseModel):
@@ -44,3 +49,4 @@ class ChatResponse(BaseModel):
     conversation_id: int
     user_message: MessageResponse
     assistant_message: MessageResponse
+    
