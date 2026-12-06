@@ -1,0 +1,33 @@
+
+name: SHADOW OpenRouter Connection Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-openrouter:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Test OpenRouter connection
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          AI_PROVIDER: openrouter
+          AI_BASE_URL: https://openrouter.ai/api/v1
+          AI_MODEL: openrouter/free
+        run: python scripts/test_openrouter.py
