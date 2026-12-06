@@ -1,0 +1,124 @@
+
+from app.services import chat_service, model_pricing_service
+
+
+def test_paid_model_is_blocked_before_provider_call(client, monkeypatch):
+    provider_called = False
+
+    async def fake_get_verified_model(model_id):
+        return {
+            "id": model_id,
+            "pricing": {
+                "prompt": "0.001",
+                "completion": "0.002",
+            },
+        }
+
+    async def fake_generate_response(messages, model_id=None):
+        nonlocal provider_called
+        provider_called = True
+        return "This should not be returned."
+
+    monkeypatch.setattr(
+        model_pricing_service,
+        "get_verified_model",
+        fake_get_verified_model,
+    )
+    monkeypatch.setattr(
+        chat_service,
+        "generate_response",
+        fake_generate_response,
+    )
+
+    response = client.post(
+        "/api/v1/chat",
+        json={
+            "content": "Test paid model",
+            "model_id": "provider/paid-model",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "paid" in response.json()["detail"].lower()
+    assert provider_called is False
+
+
+def test_unknown_pricing_is_blocked_before_provider_call(
+    client,
+    monkeypatch,
+):
+    provider_called = False
+
+    async def fake_get_verified_model(model_id):
+        return {
+            "id": model_id,
+            "pricing": {
+                "prompt": "0",
+                "completion": None,
+            },
+        }
+
+    async def fake_generate_response(messages, model_id=None):
+        nonlocal provider_called
+        provider_called = True
+        return "This should not be returned."
+
+    monkeypatch.setattr(
+        model_pricing_service,
+        "get_verified_model",
+        fake_get_verified_model,
+    )
+    monkeypatch.setattr(
+        chat_service,
+        "generate_response",
+        fake_generate_response,
+    )
+
+    response = client.post(
+        "/api/v1/chat",
+        json={
+            "content": "Test unknown pricing",
+            "model_id": "provider/unknown-model",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "could not be verified" in response.json()["detail"].lower()
+    assert provider_called is False
+
+
+def test_catalogue_failure_blocks_chat(client, monkeypatch):
+    provider_called = False
+
+    async def fake_get_verified_model(model_id):
+        raise model_pricing_service.ModelPricingError(
+            "Could not verify model pricing because the model catalogue is unavailable."
+        )
+
+    async def fake_generate_response(messages, model_id=None):
+        nonlocal provider_called
+        provider_called = True
+        return "This should not be returned."
+
+    monkeypatch.setattr(
+        model_pricing_service,
+        "get_verified_model",
+        fake_get_verified_model,
+    )
+    monkeypatch.setattr(
+        chat_service,
+        "generate_response",
+        fake_generate_response,
+    )
+
+    response = client.post(
+        "/api/v1/chat",
+        json={
+            "content": "Test catalogue failure",
+            "model_id": "provider/model",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "catalogue is unavailable" in response.json()["detail"].lower()
+    assert provider_called is False
