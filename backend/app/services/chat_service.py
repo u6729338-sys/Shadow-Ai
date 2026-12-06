@@ -4,12 +4,13 @@ import re
 from app.config import settings
 from app.models import Conversation, Message, utc_now
 from app.memory_models import Memory
-from app.providers.openai_compatible import generate_response
+from app.providers.openai_compatible import generate_response_with_usage
 from app.services import model_pricing_service
 from app.services.usage_policy import (
     UsagePolicyError,
     ensure_model_allowed,
 )
+from app.services.usage_service import record_usage
 
 
 SYSTEM_PROMPT = """
@@ -170,10 +171,18 @@ async def process_chat(
 
     messages.append({"role": "user", "content": content})
 
-    assistant_reply = await generate_response(
+    provider_result = await generate_response_with_usage(
         messages,
         model_id=model_id,
     )
+
+    if not isinstance(provider_result, dict):
+        raise ValueError("AI provider returned invalid usage data.")
+
+    assistant_reply = provider_result.get("content")
+
+    if not isinstance(assistant_reply, str) or not assistant_reply.strip():
+        raise ValueError("AI provider returned an empty response.")
 
     user_message = Message(
         conversation_id=conversation.id,
@@ -184,11 +193,18 @@ async def process_chat(
     assistant_message = Message(
         conversation_id=conversation.id,
         role="assistant",
-        content=assistant_reply,
+        content=assistant_reply.strip(),
     )
 
     db.add(user_message)
     db.add(assistant_message)
+
+    record_usage(
+        db=db,
+        conversation_id=conversation.id,
+        provider_result=provider_result,
+        verified_model=verified_model,
+    )
 
     conversation.updated_at = utc_now()
 
