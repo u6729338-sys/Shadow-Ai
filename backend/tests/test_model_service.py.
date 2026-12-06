@@ -1,0 +1,127 @@
+
+import asyncio
+
+import pytest
+
+from app.services import model_service
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class FakeAsyncClient:
+    def __init__(self, payload):
+        self.payload = payload
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+    async def get(self, *args, **kwargs):
+        return FakeResponse(self.payload)
+
+
+def run_async(coro):
+    return asyncio.run(coro)
+
+
+def test_malformed_nested_data_is_safe(monkeypatch):
+    payload = {
+        "data": [
+            {
+                "id": "provider/model-one",
+                "name": "Model One",
+                "architecture": "unexpected",
+                "pricing": ["unexpected"],
+                "supported_parameters": "unexpected",
+            }
+        ]
+    }
+
+    monkeypatch.setattr(
+        model_service.httpx,
+        "AsyncClient",
+        lambda **kwargs: FakeAsyncClient(payload),
+    )
+
+    models = run_async(
+        model_service.get_available_models()
+    )
+
+    assert len(models) == 1
+    assert models[0]["input_modalities"] == []
+    assert models[0]["output_modalities"] == []
+    assert models[0]["prompt_price"] is None
+    assert models[0]["supported_parameters"] == []
+
+
+def test_invalid_catalogue_structure(monkeypatch):
+    monkeypatch.setattr(
+        model_service.httpx,
+        "AsyncClient",
+        lambda **kwargs: FakeAsyncClient(
+            {"unexpected": []}
+        ),
+    )
+
+    with pytest.raises(model_service.ModelServiceError):
+        run_async(
+            model_service.get_available_models()
+        )
+
+
+def test_non_dictionary_catalogue(monkeypatch):
+    monkeypatch.setattr(
+        model_service.httpx,
+        "AsyncClient",
+        lambda **kwargs: FakeAsyncClient([]),
+    )
+
+    with pytest.raises(model_service.ModelServiceError):
+        run_async(
+            model_service.get_available_models()
+        )
+
+
+def test_incomplete_model_entries_are_skipped(monkeypatch):
+    payload = {
+        "data": [
+            {"id": "missing-name"},
+            {"name": "Missing ID"},
+            None,
+            {
+                "id": "provider/valid",
+                "name": "Valid Model",
+            },
+        ]
+    }
+
+    monkeypatch.setattr(
+        model_service.httpx,
+        "AsyncClient",
+        lambda **kwargs: FakeAsyncClient(payload),
+    )
+
+    models = run_async(
+        model_service.get_available_models()
+    )
+
+    assert len(models) == 1
+    assert models[0]["id"] == "provider/valid"
+
+
+def test_invalid_limit_rejected():
+    with pytest.raises(model_service.ModelServiceError):
+        run_async(
+            model_service.get_available_models(limit=101)
+        )
