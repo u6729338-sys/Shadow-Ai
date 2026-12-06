@@ -17,6 +17,7 @@ from app.schemas import (
 from app.providers.openai_compatible import AIProviderError
 from app.services.chat_service import process_chat
 from app.memory_routes import router as memory_router
+from app.model_routes import router as model_router
 
 
 @asynccontextmanager
@@ -28,12 +29,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     description="SHADOW Personal AI Intelligence System API",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
-# Register memory endpoints.
+
+# Register API routers.
 app.include_router(memory_router)
+app.include_router(model_router)
 
 
 @app.get("/")
@@ -140,7 +143,7 @@ def delete_conversation(
 async def chat(
     data: MessageCreate,
     db: Session = Depends(get_db),
-):  
+):
     try:
         result = await process_chat(
             db=db,
