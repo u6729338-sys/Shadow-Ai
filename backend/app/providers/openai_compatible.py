@@ -8,11 +8,20 @@ class AIProviderError(Exception):
     """Raised when an AI provider request fails."""
 
 
-async def generate_response(messages: list[dict]) -> str:
+async def generate_response(
+    messages: list[dict],
+    model_id: str | None = None,
+) -> str:
     if not settings.AI_API_KEY or settings.AI_API_KEY == "YOUR_API_KEY_HERE":
         raise AIProviderError(
             "AI API key is not configured. Add it to backend/.env."
         )
+
+    selected_model = (
+        model_id.strip()
+        if isinstance(model_id, str) and model_id.strip()
+        else settings.AI_MODEL
+    )
 
     url = f"{settings.AI_BASE_URL}/chat/completions"
 
@@ -22,7 +31,7 @@ async def generate_response(messages: list[dict]) -> str:
     }
 
     payload = {
-        "model": settings.AI_MODEL,
+        "model": selected_model,
         "messages": messages,
         "temperature": 0.7,
     }
@@ -43,12 +52,16 @@ async def generate_response(messages: list[dict]) -> str:
         content = data["choices"][0]["message"]["content"]
 
         if not isinstance(content, str) or not content.strip():
-            raise AIProviderError("The AI provider returned an empty response.")
+            raise AIProviderError(
+                "The AI provider returned an empty response."
+            )
 
         return content.strip()
 
     except httpx.TimeoutException as exc:
-        raise AIProviderError("The AI provider request timed out.") from exc
+        raise AIProviderError(
+            "The AI provider request timed out."
+        ) from exc
 
     except httpx.HTTPStatusError as exc:
         raise AIProviderError(
@@ -64,3 +77,4 @@ async def generate_response(messages: list[dict]) -> str:
         raise AIProviderError(
             "The AI provider returned an unexpected response format."
         ) from exc
+        
