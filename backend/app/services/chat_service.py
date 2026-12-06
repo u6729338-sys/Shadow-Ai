@@ -84,11 +84,22 @@ def _build_memory_context(memories):
     return "\n".join(lines)
 
 
-async def process_chat(db, content, conversation_id=None):
+async def process_chat(
+    db,
+    content,
+    conversation_id=None,
+    model_id=None,
+):
     content = content.strip()
 
     if not content:
         raise ValueError("Message cannot be empty.")
+
+    if model_id is not None:
+        model_id = model_id.strip()
+
+        if not model_id:
+            raise ValueError("Model ID cannot be empty.")
 
     if conversation_id is None:
         conversation = Conversation(title=content[:200])
@@ -133,7 +144,10 @@ async def process_chat(db, content, conversation_id=None):
 
     messages.append({"role": "user", "content": content})
 
-    assistant_reply = await generate_response(messages)
+    assistant_reply = await generate_response(
+        messages,
+        model_id=model_id,
+    )
 
     user_message = Message(
         conversation_id=conversation.id,
@@ -162,3 +176,4 @@ async def process_chat(db, content, conversation_id=None):
         "user_message": user_message,
         "assistant_message": assistant_message,
     }
+    
