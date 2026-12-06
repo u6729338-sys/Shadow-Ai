@@ -4,7 +4,7 @@ import asyncio
 import httpx
 import pytest
 
-from app import openai_compatible as provider
+from app.providers import openai_compatible as provider
 
 
 class FakeResponse:
