@@ -2,11 +2,19 @@
 from app.services import chat_service
 
 
-def test_relevant_memory_is_added_to_ai_context(client, monkeypatch):
+def test_relevant_memory_is_added_to_ai_context(
+    client,
+    monkeypatch,
+):
     captured_messages = []
+    captured_model_ids = []
 
-    async def fake_generate_response(messages):
+    async def fake_generate_response(
+        messages,
+        model_id=None,
+    ):
         captured_messages.extend(messages)
+        captured_model_ids.append(model_id)
         return "Memory context received."
 
     monkeypatch.setattr(
@@ -45,4 +53,6 @@ def test_relevant_memory_is_added_to_ai_context(client, monkeypatch):
         in message
         for message in system_messages
     )
+
+    assert captured_model_ids == [None]
     
