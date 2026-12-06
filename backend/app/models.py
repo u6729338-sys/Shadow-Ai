@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -5,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
 )
@@ -48,6 +50,12 @@ class Conversation(Base):
         order_by="Message.created_at",
     )
 
+    usage_records = relationship(
+        "UsageRecord",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+    )
+
 
 class Message(Base):
     __tablename__ = "messages"
@@ -81,3 +89,71 @@ class Message(Base):
         "Conversation",
         back_populates="messages",
     )
+
+
+class UsageRecord(Base):
+    """
+    Records provider-reported token usage and calculated request cost.
+
+    Cost is nullable when reliable pricing or token usage is unavailable.
+    """
+
+    __tablename__ = "usage_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    conversation_id = Column(
+        Integer,
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    provider = Column(
+        String(80),
+        nullable=False,
+    )
+
+    model_id = Column(
+        String(255),
+        nullable=False,
+    )
+
+    prompt_tokens = Column(
+        Integer,
+        nullable=True,
+    )
+
+    completion_tokens = Column(
+        Integer,
+        nullable=True,
+    )
+
+    total_tokens = Column(
+        Integer,
+        nullable=True,
+    )
+
+    cost_usd = Column(
+        Numeric(20, 12),
+        nullable=True,
+    )
+
+    cost_status = Column(
+        String(30),
+        nullable=False,
+        default="unavailable",
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=utc_now,
+        nullable=False,
+        index=True,
+    )
+
+    conversation = relationship(
+        "Conversation",
+        back_populates="usage_records",
+    )
+    
