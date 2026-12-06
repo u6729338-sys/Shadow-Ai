@@ -1,4 +1,3 @@
-
 import httpx
 
 from app.config import settings
@@ -8,12 +7,24 @@ class ModelServiceError(Exception):
     """Raised when the model catalogue cannot be retrieved."""
 
 
+def _safe_dict(value) -> dict:
+    """Return a dictionary or an empty fallback."""
+    return value if isinstance(value, dict) else {}
+
+
+def _safe_list(value) -> list:
+    """Return a list or an empty fallback."""
+    return value if isinstance(value, list) else []
+
+
 async def get_available_models(
     search: str | None = None,
     limit: int = 50,
 ) -> list[dict]:
     if limit < 1 or limit > 100:
-        raise ModelServiceError("Limit must be between 1 and 100.")
+        raise ModelServiceError(
+            "Limit must be between 1 and 100."
+        )
 
     url = f"{settings.AI_BASE_URL}/models"
 
@@ -31,7 +42,9 @@ async def get_available_models(
     }
 
     if settings.AI_API_KEY:
-        headers["Authorization"] = f"Bearer {settings.AI_API_KEY}"
+        headers["Authorization"] = (
+            f"Bearer {settings.AI_API_KEY}"
+        )
 
     try:
         async with httpx.AsyncClient(
@@ -67,27 +80,37 @@ async def get_available_models(
             model_id = item.get("id")
             name = item.get("name")
 
-            if not isinstance(model_id, str) or not isinstance(name, str):
+            if not isinstance(model_id, str):
                 continue
 
-            architecture = item.get("architecture") or {}
-            pricing = item.get("pricing") or {}
+            if not isinstance(name, str):
+                continue
+
+            architecture = _safe_dict(
+                item.get("architecture")
+            )
+
+            pricing = _safe_dict(
+                item.get("pricing")
+            )
 
             models.append(
                 {
                     "id": model_id,
                     "name": name,
-                    "context_length": item.get("context_length"),
-                    "input_modalities": architecture.get(
-                        "input_modalities", []
+                    "context_length": item.get(
+                        "context_length"
                     ),
-                    "output_modalities": architecture.get(
-                        "output_modalities", []
+                    "input_modalities": _safe_list(
+                        architecture.get("input_modalities")
+                    ),
+                    "output_modalities": _safe_list(
+                        architecture.get("output_modalities")
                     ),
                     "prompt_price": pricing.get("prompt"),
                     "completion_price": pricing.get("completion"),
-                    "supported_parameters": item.get(
-                        "supported_parameters", []
+                    "supported_parameters": _safe_list(
+                        item.get("supported_parameters")
                     ),
                 }
             )
@@ -113,3 +136,4 @@ async def get_available_models(
         raise ModelServiceError(
             "OpenRouter returned invalid catalogue data."
         ) from exc
+        
