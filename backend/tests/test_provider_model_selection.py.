@@ -1,0 +1,105 @@
+
+import asyncio
+
+import httpx
+
+from app.providers import openai_compatible as provider
+
+
+class FakeResponse:
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": "Model response"
+                    }
+                }
+            ]
+        }
+
+
+class FakeAsyncClient:
+    def __init__(self, payload_capture):
+        self.payload_capture = payload_capture
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback):
+        return False
+
+    async def post(self, url, headers, json):
+        self.payload_capture.update(json)
+        return FakeResponse()
+
+
+def test_selected_model_is_sent_to_provider(monkeypatch):
+    captured = {}
+
+    monkeypatch.setattr(
+        provider.settings,
+        "AI_API_KEY",
+        "test-key",
+    )
+
+    monkeypatch.setattr(
+        provider.settings,
+        "AI_BASE_URL",
+        "https://example.com/v1",
+    )
+
+    monkeypatch.setattr(
+        provider.httpx,
+        "AsyncClient",
+        lambda **kwargs: FakeAsyncClient(captured),
+    )
+
+    result = asyncio.run(
+        provider.generate_response(
+            [{"role": "user", "content": "Hello"}],
+            model_id="openai/gpt-4o-mini",
+        )
+    )
+
+    assert result == "Model response"
+    assert captured["model"] == "openai/gpt-4o-mini"
+
+
+def test_default_model_is_sent_when_selection_missing(monkeypatch):
+    captured = {}
+
+    monkeypatch.setattr(
+        provider.settings,
+        "AI_API_KEY",
+        "test-key",
+    )
+
+    monkeypatch.setattr(
+        provider.settings,
+        "AI_BASE_URL",
+        "https://example.com/v1",
+    )
+
+    monkeypatch.setattr(
+        provider.settings,
+        "AI_MODEL",
+        "openrouter/free",
+    )
+
+    monkeypatch.setattr(
+        provider.httpx,
+        "AsyncClient",
+        lambda **kwargs: FakeAsyncClient(captured),
+    )
+
+    asyncio.run(
+        provider.generate_response(
+            [{"role": "user", "content": "Hello"}]
+        )
+    )
+
+    assert captured["model"] == "openrouter/free"
