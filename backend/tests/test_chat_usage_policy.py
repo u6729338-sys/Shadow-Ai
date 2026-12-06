@@ -14,10 +14,20 @@ def test_paid_model_is_blocked_before_provider_call(client, monkeypatch):
             },
         }
 
-    async def fake_generate_response(messages, model_id=None):
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
         nonlocal provider_called
         provider_called = True
-        return "This should not be returned."
+        return {
+            "content": "This should not be returned.",
+            "provider": "openrouter",
+            "model_id": model_id,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
     monkeypatch.setattr(
         model_pricing_service,
@@ -26,8 +36,8 @@ def test_paid_model_is_blocked_before_provider_call(client, monkeypatch):
     )
     monkeypatch.setattr(
         chat_service,
-        "generate_response",
-        fake_generate_response,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
     )
 
     response = client.post(
@@ -58,10 +68,20 @@ def test_unknown_pricing_is_blocked_before_provider_call(
             },
         }
 
-    async def fake_generate_response(messages, model_id=None):
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
         nonlocal provider_called
         provider_called = True
-        return "This should not be returned."
+        return {
+            "content": "This should not be returned.",
+            "provider": "openrouter",
+            "model_id": model_id,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
     monkeypatch.setattr(
         model_pricing_service,
@@ -70,8 +90,8 @@ def test_unknown_pricing_is_blocked_before_provider_call(
     )
     monkeypatch.setattr(
         chat_service,
-        "generate_response",
-        fake_generate_response,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
     )
 
     response = client.post(
@@ -95,10 +115,20 @@ def test_catalogue_failure_blocks_chat(client, monkeypatch):
             "Could not verify model pricing because the model catalogue is unavailable."
         )
 
-    async def fake_generate_response(messages, model_id=None):
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
         nonlocal provider_called
         provider_called = True
-        return "This should not be returned."
+        return {
+            "content": "This should not be returned.",
+            "provider": "openrouter",
+            "model_id": model_id,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
     monkeypatch.setattr(
         model_pricing_service,
@@ -107,8 +137,8 @@ def test_catalogue_failure_blocks_chat(client, monkeypatch):
     )
     monkeypatch.setattr(
         chat_service,
-        "generate_response",
-        fake_generate_response,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
     )
 
     response = client.post(
