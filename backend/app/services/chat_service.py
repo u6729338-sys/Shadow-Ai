@@ -1,9 +1,15 @@
 
 import re
 
+from app.config import settings
 from app.models import Conversation, Message, utc_now
 from app.memory_models import Memory
 from app.providers.openai_compatible import generate_response
+from app.services import model_pricing_service
+from app.services.usage_policy import (
+    UsagePolicyError,
+    ensure_model_allowed,
+)
 
 
 SYSTEM_PROMPT = """
@@ -100,6 +106,26 @@ async def process_chat(
 
         if not model_id:
             raise ValueError("Model ID cannot be empty.")
+
+    effective_model_id = (
+        model_id if model_id is not None else settings.AI_MODEL
+    )
+
+    # Verify pricing before creating or changing a conversation.
+    try:
+        verified_model = (
+            await model_pricing_service.get_verified_model(
+                effective_model_id
+            )
+        )
+
+        ensure_model_allowed(verified_model)
+
+    except model_pricing_service.ModelPricingError as exc:
+        raise ValueError(str(exc)) from exc
+
+    except UsagePolicyError as exc:
+        raise ValueError(str(exc)) from exc
 
     if conversation_id is None:
         conversation = Conversation(title=content[:200])
