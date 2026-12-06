@@ -11,6 +11,20 @@ ENV_FILE = BACKEND_DIR / ".env"
 load_dotenv(ENV_FILE)
 
 
+def env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+
+    if value is None:
+        return default
+
+    return value.strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 class Settings:
     APP_NAME = os.getenv("APP_NAME", "SHADOW AI")
     APP_ENV = os.getenv("APP_ENV", "development")
@@ -41,6 +55,25 @@ class Settings:
     )
 
     AI_TIMEOUT = float(os.getenv("AI_TIMEOUT", "60"))
+
+    # Usage and spending safeguards.
+    ALLOW_PAID_MODELS = env_bool(
+        "SHADOW_ALLOW_PAID_MODELS",
+        False,
+    )
+
+    REQUIRE_PAID_MODEL_APPROVAL = env_bool(
+        "SHADOW_REQUIRE_PAID_MODEL_APPROVAL",
+        True,
+    )
+
+    MAX_PAID_SPENDING_USD = float(
+        os.getenv("SHADOW_MAX_PAID_SPENDING_USD", "0")
+    )
+
+    MAX_REQUEST_COST_USD = float(
+        os.getenv("SHADOW_MAX_REQUEST_COST_USD", "0")
+    )
 
 
 settings = Settings()
