@@ -26,8 +26,10 @@ jobs:
 
       - name: Test OpenRouter connection
         env:
+          PYTHONPATH: .
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           AI_PROVIDER: openrouter
           AI_BASE_URL: https://openrouter.ai/api/v1
           AI_MODEL: openrouter/free
         run: python scripts/test_openrouter.py
+        
