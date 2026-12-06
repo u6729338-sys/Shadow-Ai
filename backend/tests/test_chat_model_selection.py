@@ -1,8 +1,30 @@
+
 from app.services import chat_service
+from app.services import model_pricing_service
+from app.services.usage_policy import UsagePolicyError
+
+
+def allow_free_model(monkeypatch, model_id):
+    async def fake_get_verified_model(requested_id):
+        return {
+            "id": requested_id,
+            "pricing": {
+                "prompt": "0",
+                "completion": "0",
+            },
+        }
+
+    monkeypatch.setattr(
+        model_pricing_service,
+        "get_verified_model",
+        fake_get_verified_model,
+    )
 
 
 def test_selected_model_reaches_provider(client, monkeypatch):
     captured = {}
+
+    allow_free_model(monkeypatch, "openai/gpt-4o-mini")
 
     async def fake_generate_response(messages, model_id=None):
         captured["model_id"] = model_id
@@ -32,6 +54,8 @@ def test_selected_model_reaches_provider(client, monkeypatch):
 def test_default_model_used_when_not_selected(client, monkeypatch):
     captured = {}
 
+    allow_free_model(monkeypatch, "openrouter/free")
+
     async def fake_generate_response(messages, model_id=None):
         captured["model_id"] = model_id
         return "Response from default model."
@@ -54,6 +78,8 @@ def test_default_model_used_when_not_selected(client, monkeypatch):
 
 
 def test_selected_model_keeps_conversation_history(client, monkeypatch):
+    allow_free_model(monkeypatch, "openai/gpt-4o-mini")
+
     async def fake_generate_response(messages, model_id=None):
         return "Model selection works."
 
@@ -83,3 +109,4 @@ def test_selected_model_keeps_conversation_history(client, monkeypatch):
     assert len(history.json()) == 2
     assert history.json()[0]["role"] == "user"
     assert history.json()[1]["role"] == "assistant"
+    
