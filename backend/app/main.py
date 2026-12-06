@@ -29,12 +29,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     description="SHADOW Personal AI Intelligence System API",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
 
-# Register API routers.
 app.include_router(memory_router)
 app.include_router(model_router)
 
@@ -149,6 +148,7 @@ async def chat(
             db=db,
             content=data.content,
             conversation_id=data.conversation_id,
+            model_id=data.model_id,
         )
 
         return ChatResponse(
