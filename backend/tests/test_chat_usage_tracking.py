@@ -51,7 +51,7 @@ def test_successful_chat_saves_usage_record(client, monkeypatch):
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
 
     conversation_id = response.json()["conversation_id"]
 
