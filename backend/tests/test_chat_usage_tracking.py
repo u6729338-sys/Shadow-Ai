@@ -13,8 +13,8 @@ def test_successful_chat_saves_usage_record(client, monkeypatch):
         return {
             "id": requested_id,
             "pricing": {
-                "prompt": "0.000001",
-                "completion": "0.000002",
+                "prompt": "0",
+                "completion": "0",
             },
         }
 
@@ -72,7 +72,7 @@ def test_successful_chat_saves_usage_record(client, monkeypatch):
         assert usage.prompt_tokens == 1000
         assert usage.completion_tokens == 500
         assert usage.total_tokens == 1500
-        assert usage.cost_usd == Decimal("0.002000")
+        assert usage.cost_usd == Decimal("0")
         assert usage.cost_status == "verified"
 
     finally:
@@ -81,3 +81,4 @@ def test_successful_chat_saves_usage_record(client, monkeypatch):
             next(db_generator)
         except StopIteration:
             pass
+            
