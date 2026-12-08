@@ -1,7 +1,6 @@
 
-from app.services import chat_service
-from app.services import model_pricing_service
-from app.services.usage_policy import UsagePolicyError
+from app.config import settings
+from app.services import chat_service, model_pricing_service
 
 
 def allow_free_model(monkeypatch, model_id):
@@ -26,14 +25,25 @@ def test_selected_model_reaches_provider(client, monkeypatch):
 
     allow_free_model(monkeypatch, "openai/gpt-4o-mini")
 
-    async def fake_generate_response(messages, model_id=None):
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
         captured["model_id"] = model_id
-        return "Response from selected model."
+
+        return {
+            "content": "Response from selected model.",
+            "provider": "openrouter",
+            "model_id": model_id,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
     monkeypatch.setattr(
         chat_service,
-        "generate_response",
-        fake_generate_response,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
     )
 
     response = client.post(
@@ -54,16 +64,27 @@ def test_selected_model_reaches_provider(client, monkeypatch):
 def test_default_model_used_when_not_selected(client, monkeypatch):
     captured = {}
 
-    allow_free_model(monkeypatch, "openrouter/free")
+    allow_free_model(monkeypatch, settings.AI_MODEL)
 
-    async def fake_generate_response(messages, model_id=None):
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
         captured["model_id"] = model_id
-        return "Response from default model."
+
+        return {
+            "content": "Response from default model.",
+            "provider": "openrouter",
+            "model_id": settings.AI_MODEL,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
     monkeypatch.setattr(
         chat_service,
-        "generate_response",
-        fake_generate_response,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
     )
 
     response = client.post(
@@ -80,13 +101,23 @@ def test_default_model_used_when_not_selected(client, monkeypatch):
 def test_selected_model_keeps_conversation_history(client, monkeypatch):
     allow_free_model(monkeypatch, "openai/gpt-4o-mini")
 
-    async def fake_generate_response(messages, model_id=None):
-        return "Model selection works."
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
+        return {
+            "content": "Model selection works.",
+            "provider": "openrouter",
+            "model_id": model_id,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
 
     monkeypatch.setattr(
         chat_service,
-        "generate_response",
-        fake_generate_response,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
     )
 
     response = client.post(
