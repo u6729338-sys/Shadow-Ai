@@ -56,6 +56,16 @@ class Settings:
 
     AI_TIMEOUT = float(os.getenv("AI_TIMEOUT", "60"))
 
+    # Authentication settings.
+    AUTH_SECRET_KEY = os.getenv(
+        "SHADOW_AUTH_SECRET_KEY",
+        "",
+    ).strip()
+
+    AUTH_ACCESS_TOKEN_EXPIRE_MINUTES = int(
+        os.getenv("SHADOW_AUTH_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+    )
+
     # Usage and spending safeguards.
     ALLOW_PAID_MODELS = env_bool(
         "SHADOW_ALLOW_PAID_MODELS",
