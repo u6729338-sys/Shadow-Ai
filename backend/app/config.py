@@ -66,6 +66,11 @@ class Settings:
         os.getenv("SHADOW_AUTH_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
     )
 
+    OWNER_SETUP_KEY = os.getenv(
+        "SHADOW_OWNER_SETUP_KEY",
+        "",
+    ).strip()
+
     # Usage and spending safeguards.
     ALLOW_PAID_MODELS = env_bool(
         "SHADOW_ALLOW_PAID_MODELS",
