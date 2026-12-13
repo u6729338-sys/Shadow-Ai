@@ -18,6 +18,7 @@ from app.providers.openai_compatible import AIProviderError
 from app.services.chat_service import process_chat
 from app.memory_routes import router as memory_router
 from app.model_routes import router as model_router
+from app.auth_routes import router as auth_router
 
 
 @asynccontextmanager
@@ -29,13 +30,14 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     description="SHADOW Personal AI Intelligence System API",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 
 
 app.include_router(memory_router)
 app.include_router(model_router)
+app.include_router(auth_router)
 
 
 @app.get("/")
@@ -176,4 +178,3 @@ async def chat(
             status_code=500,
             detail="An internal SHADOW backend error occurred.",
         ) from exc
-        
