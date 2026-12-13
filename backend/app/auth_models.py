@@ -50,3 +50,9 @@ class User(Base):
         "Conversation",
         back_populates="owner",
     )
+
+    memories = relationship(
+        "Memory",
+        back_populates="owner",
+    )
+    
