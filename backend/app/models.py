@@ -24,6 +24,13 @@ class Conversation(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
     title = Column(
         String(200),
         nullable=False,
@@ -42,6 +49,8 @@ class Conversation(Base):
         onupdate=utc_now,
         nullable=False,
     )
+
+    owner = relationship("User", back_populates="conversations")
 
     messages = relationship(
         "Message",
@@ -69,15 +78,9 @@ class Message(Base):
         index=True,
     )
 
-    role = Column(
-        String(20),
-        nullable=False,
-    )
+    role = Column(String(20), nullable=False)
 
-    content = Column(
-        Text,
-        nullable=False,
-    )
+    content = Column(Text, nullable=False)
 
     created_at = Column(
         DateTime(timezone=True),
@@ -109,35 +112,17 @@ class UsageRecord(Base):
         index=True,
     )
 
-    provider = Column(
-        String(80),
-        nullable=False,
-    )
+    provider = Column(String(80), nullable=False)
 
-    model_id = Column(
-        String(255),
-        nullable=False,
-    )
+    model_id = Column(String(255), nullable=False)
 
-    prompt_tokens = Column(
-        Integer,
-        nullable=True,
-    )
+    prompt_tokens = Column(Integer, nullable=True)
 
-    completion_tokens = Column(
-        Integer,
-        nullable=True,
-    )
+    completion_tokens = Column(Integer, nullable=True)
 
-    total_tokens = Column(
-        Integer,
-        nullable=True,
-    )
+    total_tokens = Column(Integer, nullable=True)
 
-    cost_usd = Column(
-        Numeric(20, 12),
-        nullable=True,
-    )
+    cost_usd = Column(Numeric(20, 12), nullable=True)
 
     cost_status = Column(
         String(30),
@@ -156,4 +141,3 @@ class UsageRecord(Base):
         "Conversation",
         back_populates="usage_records",
     )
-    
