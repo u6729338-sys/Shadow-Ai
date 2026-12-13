@@ -1,0 +1,145 @@
+
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.auth_dependencies import get_current_user
+from app.auth_models import User
+from app.auth_schemas import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
+from app.config import settings
+from app.database import get_db
+from app.services.auth_service import (
+    create_access_token,
+    hash_password,
+    verify_password,
+)
+
+router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+
+
+@router.post(
+    "/setup-owner",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def setup_owner(
+    data: RegisterRequest,
+    owner_key: str | None = Header(
+        default=None,
+        alias="X-SHADOW-Owner-Key",
+    ),
+    db: Session = Depends(get_db),
+):
+    configured_key = settings.OWNER_SETUP_KEY
+    secret_key = settings.AUTH_SECRET_KEY
+
+    if not configured_key or not secret_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Owner setup is not securely configured.",
+        )
+
+    if not owner_key or not hmac.compare_digest(
+        owner_key, configured_key
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Owner setup authorization failed.",
+        )
+
+    existing_owner = (
+        db.query(User)
+        .filter(User.is_owner.is_(True))
+        .first()
+    )
+
+    if existing_owner is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Initial owner setup has already been completed.",
+        )
+
+    existing_user = (
+        db.query(User)
+        .filter(User.username == data.username)
+        .first()
+    )
+
+    if existing_user is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Username is already registered.",
+        )
+
+    try:
+        user = User(
+            username=data.username,
+            password_hash=hash_password(data.password),
+            is_owner=True,
+            is_active=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Owner setup could not be completed. Check whether setup has already been used.",
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
+
+    token = create_access_token(user.id)
+
+    return TokenResponse(
+        access_token=token,
+        expires_in=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(
+    data: LoginRequest,
+    db: Session = Depends(get_db),
+):
+    user = (
+        db.query(User)
+        .filter(User.username == data.username)
+        .first()
+    )
+
+    if (
+        user is None
+        or not user.is_active
+        or not verify_password(data.password, user.password_hash)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = create_access_token(user.id)
+
+    return TokenResponse(
+        access_token=token,
+        expires_in=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.get("/me", response_model=UserResponse)
+def get_me(
+    current_user: User = Depends(get_current_user),
+):
+    return current_user
