@@ -33,9 +33,9 @@ def get_db():
 
 
 def init_db():
-    # Register all database models before creating tables.
+    # Register every database model before creating tables.
     from app import models  # noqa: F401
     from app import memory_models  # noqa: F401
+    from app import auth_models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
-    
