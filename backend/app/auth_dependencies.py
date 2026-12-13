@@ -3,8 +3,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.auth_models import User
 from app.database import get_db
-from app.models import User
 from app.services.auth_service import (
     AuthenticationError,
     decode_access_token,
