@@ -1,7 +1,15 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+)
+from sqlalchemy.orm import relationship
 
 from app.database import Base
 
@@ -15,6 +23,13 @@ class Memory(Base):
 
     id = Column(Integer, primary_key=True, index=True)
 
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
     category = Column(
         String(50),
         nullable=False,
@@ -22,10 +37,7 @@ class Memory(Base):
         index=True,
     )
 
-    content = Column(
-        Text,
-        nullable=False,
-    )
+    content = Column(Text, nullable=False)
 
     source = Column(
         String(50),
@@ -44,4 +56,9 @@ class Memory(Base):
         nullable=False,
         default=memory_utc_now,
         onupdate=memory_utc_now,
+    )
+
+    owner = relationship(
+        "User",
+        back_populates="memories",
     )
