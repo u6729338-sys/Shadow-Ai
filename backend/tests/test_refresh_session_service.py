@@ -1,6 +1,7 @@
 import pytest
 
 from app.auth_models import User
+from app.database import get_db
 from app.services.refresh_session_service import (
     RefreshSessionError,
     create_refresh_session,
@@ -8,6 +9,25 @@ from app.services.refresh_session_service import (
     revoke_all_user_sessions,
     revoke_refresh_session,
 )
+
+
+def get_test_db(client):
+    override = client.app.dependency_overrides[get_db]
+    generator = override()
+    return next(generator), generator
+
+
+@pytest.fixture
+def db_session(client):
+    db, generator = get_test_db(client)
+
+    try:
+        yield db
+    finally:
+        try:
+            next(generator)
+        except StopIteration:
+            pass
 
 
 def create_test_user(db):
@@ -44,7 +64,6 @@ def test_refresh_token_can_be_validated(db_session):
         db_session,
         user,
     )
-
     db_session.commit()
 
     session = get_valid_refresh_session(
@@ -70,7 +89,6 @@ def test_revoked_refresh_token_is_rejected(db_session):
         db_session,
         user,
     )
-
     db_session.commit()
 
     assert revoke_refresh_session(
@@ -98,14 +116,12 @@ def test_revoke_all_user_sessions(db_session):
         db_session,
         user,
     )
-
     db_session.commit()
 
     count = revoke_all_user_sessions(
         db_session,
         user.id,
     )
-
     db_session.commit()
 
     assert count == 2
