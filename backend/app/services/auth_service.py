@@ -14,6 +14,11 @@ JWT_ALGORITHM = "HS256"
 JWT_ISSUER = "shadow-ai"
 MIN_SECRET_LENGTH = 32
 
+# A dummy hash ensures unknown usernames still require a password check.
+_DUMMY_PASSWORD_HASH = password_hasher.hash(
+    "SHADOW-DUMMY-PASSWORD-NEVER-USE-FOR-LOGIN-2026"
+)
+
 
 class AuthenticationError(Exception):
     """Raised when authentication credentials or tokens are invalid."""
@@ -55,6 +60,30 @@ def verify_password(password: str, password_hash: str) -> bool:
         return password_hasher.verify(password, password_hash)
     except Exception:
         return False
+
+
+def verify_password_or_dummy(
+    password: str,
+    password_hash: str | None,
+) -> bool:
+    if not isinstance(password, str) or not password:
+        return False
+
+    stored_hash = (
+        password_hash
+        if isinstance(password_hash, str) and password_hash
+        else _DUMMY_PASSWORD_HASH
+    )
+
+    try:
+        password_matches = password_hasher.verify(
+            password,
+            stored_hash,
+        )
+    except Exception:
+        password_matches = False
+
+    return bool(password_hash) and password_matches
 
 
 def create_access_token(user_id: int) -> str:
