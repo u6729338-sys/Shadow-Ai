@@ -7,18 +7,19 @@ from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
 
 
-MIGRATION_PATH = (
+VERSIONS_DIR = (
     Path(__file__).resolve().parents[1]
     / "alembic"
     / "versions"
-    / "0001_user_ownership.py"
 )
 
 
-def load_migration():
+def load_migration(filename, module_name):
+    migration_path = VERSIONS_DIR / filename
+
     spec = importlib.util.spec_from_file_location(
-        "shadow_user_ownership_migration",
-        MIGRATION_PATH,
+        module_name,
+        migration_path,
     )
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
@@ -37,7 +38,10 @@ def test_fresh_database_creates_users_table():
 
     try:
         with engine.begin() as connection:
-            migration = load_migration()
+            migration = load_migration(
+                "0001_user_ownership.py",
+                "shadow_user_ownership_migration",
+            )
             run_upgrade(connection, migration)
 
             inspector = inspect(connection)
@@ -81,7 +85,10 @@ def test_existing_conversations_are_preserved_and_unassigned():
                 )
             )
 
-            migration = load_migration()
+            migration = load_migration(
+                "0001_user_ownership.py",
+                "shadow_user_ownership_migration",
+            )
             run_upgrade(connection, migration)
 
             inspector = inspect(connection)
@@ -120,7 +127,7 @@ def test_existing_conversations_are_preserved_and_unassigned():
         engine.dispose()
 
 
-def test_running_upgrade_twice_does_not_duplicate_schema():
+def test_running_user_migration_twice_does_not_duplicate_schema():
     engine = create_engine("sqlite://")
 
     try:
@@ -136,7 +143,10 @@ def test_running_upgrade_twice_does_not_duplicate_schema():
                 )
             )
 
-            migration = load_migration()
+            migration = load_migration(
+                "0001_user_ownership.py",
+                "shadow_user_ownership_migration",
+            )
 
             run_upgrade(connection, migration)
             run_upgrade(connection, migration)
@@ -157,5 +167,147 @@ def test_running_upgrade_twice_does_not_duplicate_schema():
             }
 
             assert "ix_conversations_user_id" in indexes
+    finally:
+        engine.dispose()
+
+
+def test_memory_migration_preserves_existing_records():
+    engine = create_engine("sqlite://")
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    CREATE TABLE memories (
+                        id INTEGER PRIMARY KEY,
+                        category VARCHAR(50) NOT NULL,
+                        content TEXT NOT NULL,
+                        source VARCHAR(50) NOT NULL,
+                        created_at DATETIME NOT NULL,
+                        updated_at DATETIME NOT NULL
+                    )
+                    """
+                )
+            )
+
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO memories (
+                        id, category, content, source,
+                        created_at, updated_at
+                    )
+                    VALUES (
+                        1, 'general', 'Existing memory',
+                        'conversation', CURRENT_TIMESTAMP,
+                        CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+            )
+
+            user_migration = load_migration(
+                "0001_user_ownership.py",
+                "shadow_user_ownership_migration",
+            )
+            memory_migration = load_migration(
+                "0002_memory_ownership.py",
+                "shadow_memory_ownership_migration",
+            )
+
+            run_upgrade(connection, user_migration)
+            run_upgrade(connection, memory_migration)
+
+            inspector = inspect(connection)
+
+            columns = {
+                column["name"]
+                for column in inspector.get_columns("memories")
+            }
+
+            assert "user_id" in columns
+
+            row = connection.execute(
+                text(
+                    """
+                    SELECT id, content, user_id
+                    FROM memories
+                    WHERE id = 1
+                    """
+                )
+            ).mappings().one()
+
+            assert row["id"] == 1
+            assert row["content"] == "Existing memory"
+            assert row["user_id"] is None
+
+            foreign_keys = inspector.get_foreign_keys("memories")
+
+            assert any(
+                fk["referred_table"] == "users"
+                and fk["constrained_columns"] == ["user_id"]
+                and fk["referred_columns"] == ["id"]
+                for fk in foreign_keys
+            )
+
+            indexes = {
+                index["name"]
+                for index in inspector.get_indexes("memories")
+            }
+
+            assert "ix_memories_user_id" in indexes
+    finally:
+        engine.dispose()
+
+
+def test_memory_migration_can_run_twice():
+    engine = create_engine("sqlite://")
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    CREATE TABLE memories (
+                        id INTEGER PRIMARY KEY,
+                        category VARCHAR(50) NOT NULL,
+                        content TEXT NOT NULL,
+                        source VARCHAR(50) NOT NULL,
+                        created_at DATETIME NOT NULL,
+                        updated_at DATETIME NOT NULL
+                    )
+                    """
+                )
+            )
+
+            user_migration = load_migration(
+                "0001_user_ownership.py",
+                "shadow_user_ownership_migration",
+            )
+            memory_migration = load_migration(
+                "0002_memory_ownership.py",
+                "shadow_memory_ownership_migration",
+            )
+
+            run_upgrade(connection, user_migration)
+            run_upgrade(connection, memory_migration)
+            run_upgrade(connection, memory_migration)
+
+            inspector = inspect(connection)
+
+            columns = [
+                column["name"]
+                for column in inspector.get_columns("memories")
+            ]
+
+            assert columns.count("user_id") == 1
+
+            indexes = {
+                index["name"]
+                for index in inspector.get_indexes("memories")
+            }
+
+            assert "ix_memories_user_id" in indexes
     finally:
         engine.dispose()
