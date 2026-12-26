@@ -7,7 +7,11 @@ def test_existing_conversation_table_receives_missing_columns(
     engine = create_engine(database_url)
 
     try:
-        from sqlalchemy import text
+        from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+from app.config import BACKEND_DIR
 
         with engine.begin() as connection:
             connection.execute(
