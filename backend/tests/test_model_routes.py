@@ -1,4 +1,4 @@
-from app.services import model_routes
+from app import model_routes
 
 
 def test_model_catalogue_returns_models(client, monkeypatch):
