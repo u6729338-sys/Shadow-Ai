@@ -24,7 +24,7 @@ from app.services.auth_rate_limit import (
 from app.services.auth_service import (
     create_access_token,
     hash_password,
-    verify_password,
+    verify_password_or_dummy,
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
@@ -168,10 +168,15 @@ def login(
             .first()
         )
 
+        password_valid = verify_password_or_dummy(
+            data.password,
+            user.password_hash if user is not None else None,
+        )
+
         if (
             user is None
             or not user.is_active
-            or not verify_password(data.password, user.password_hash)
+            or not password_valid
         ):
             record_login_failure(account_identifier)
             record_login_failure(ip_identifier)
