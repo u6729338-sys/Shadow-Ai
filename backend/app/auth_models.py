@@ -1,7 +1,13 @@
-
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+)
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -23,10 +29,7 @@ class User(Base):
         index=True,
     )
 
-    password_hash = Column(
-        String(255),
-        nullable=False,
-    )
+    password_hash = Column(String(255), nullable=False)
 
     is_owner = Column(
         Boolean,
@@ -55,4 +58,51 @@ class User(Base):
         "Memory",
         back_populates="owner",
     )
-    
+
+    refresh_sessions = relationship(
+        "RefreshSession",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    token_hash = Column(
+        String(64),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+    )
+
+    expires_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+    )
+
+    revoked_at = Column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    user = relationship(
+        "User",
+        back_populates="refresh_sessions",
+    )
