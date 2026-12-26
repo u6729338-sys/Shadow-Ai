@@ -40,6 +40,15 @@ def authenticated_headers(client, monkeypatch):
     }
 
 
+def test_chat_requires_authentication(client):
+    response = client.post(
+        "/api/v1/chat",
+        json={"content": "Hello SHADOW"},
+    )
+
+    assert response.status_code == 401
+
+
 def test_relevant_memory_is_added_to_ai_context(
     client,
     monkeypatch,
@@ -68,7 +77,9 @@ def test_relevant_memory_is_added_to_ai_context(
         return {
             "content": "Memory context received.",
             "provider": "openrouter",
-            "model_id": model_id or chat_service.settings.AI_MODEL,
+            "model_id": (
+                model_id or chat_service.settings.AI_MODEL
+            ),
             "prompt_tokens": 10,
             "completion_tokens": 5,
             "total_tokens": 15,
@@ -99,6 +110,7 @@ def test_relevant_memory_is_added_to_ai_context(
 
     chat_response = client.post(
         "/api/v1/chat",
+        headers=headers,
         json={
             "content": "Tell me about my SHADOW project.",
         },
