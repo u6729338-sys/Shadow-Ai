@@ -1,12 +1,51 @@
 
 from decimal import Decimal
 
+from app.config import settings
 from app.database import get_db
 from app.models import UsageRecord
 from app.services import chat_service, model_pricing_service
 
 
+def authenticated_headers(client, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "OWNER_SETUP_KEY",
+        "test-owner-setup-key-123456",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AUTH_SECRET_KEY",
+        "test-auth-secret-key-that-is-at-least-32-bytes-long",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AUTH_ACCESS_TOKEN_EXPIRE_MINUTES",
+        30,
+    )
+
+    response = client.post(
+        "/api/v1/auth/setup-owner",
+        headers={
+            "X-SHADOW-Owner-Key": "test-owner-setup-key-123456",
+        },
+        json={
+            "username": "shadowowner",
+            "password": "a-strong-test-password-123",
+        },
+    )
+
+    assert response.status_code == 201
+
+    return {
+        "Authorization": (
+            f"Bearer {response.json()['access_token']}"
+        )
+    }
+
+
 def test_successful_chat_saves_usage_record(client, monkeypatch):
+    headers = authenticated_headers(client, monkeypatch)
     model_id = "provider/free-model"
 
     async def fake_get_verified_model(requested_id):
@@ -45,6 +84,7 @@ def test_successful_chat_saves_usage_record(client, monkeypatch):
 
     response = client.post(
         "/api/v1/chat",
+        headers=headers,
         json={
             "content": "Test usage tracking",
             "model_id": model_id,
@@ -76,9 +116,4 @@ def test_successful_chat_saves_usage_record(client, monkeypatch):
         assert usage.cost_status == "verified"
 
     finally:
-        db.close()
-        try:
-            next(db_generator)
-        except StopIteration:
-            pass
-            
+        db_generator.close()
