@@ -2,6 +2,7 @@
 import pytest
 
 from app.config import settings
+from app import auth_routes
 from app.services import auth_rate_limit as limiter
 
 
@@ -60,7 +61,7 @@ def test_login_returns_503_when_rate_limiter_is_unavailable(
         )
 
     monkeypatch.setattr(
-        limiter,
+        auth_routes,
         "check_login_allowed",
         unavailable,
     )
