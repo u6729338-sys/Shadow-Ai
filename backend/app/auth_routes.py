@@ -1,4 +1,3 @@
-
 import hmac
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -9,6 +8,7 @@ from app.auth_dependencies import get_current_user
 from app.auth_models import User
 from app.auth_schemas import (
     LoginRequest,
+    RefreshTokenRequest,
     RegisterRequest,
     TokenResponse,
     UserResponse,
@@ -26,6 +26,14 @@ from app.services.auth_service import (
     hash_password,
     verify_password_or_dummy,
 )
+from app.services.refresh_session_service import (
+    RefreshSessionError,
+    RefreshTokenReuseDetected,
+    create_refresh_session,
+    revoke_all_user_sessions,
+    revoke_refresh_session,
+    rotate_refresh_session,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
@@ -38,6 +46,29 @@ def _rate_limit_unavailable():
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Login protection is temporarily unavailable.",
     )
+
+
+def _build_token_response(
+    db: Session,
+    user: User,
+    refresh_token: str | None = None,
+) -> TokenResponse:
+    try:
+        if refresh_token is None:
+            refresh_token, _ = create_refresh_session(db, user)
+
+        access_token = create_access_token(user.id)
+        db.commit()
+
+        return TokenResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            expires_in=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            user=UserResponse.model_validate(user),
+        )
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post(
@@ -119,17 +150,7 @@ def setup_owner(
             detail="Owner setup could not be completed. Check whether setup has already been used.",
         ) from exc
 
-    except Exception:
-        db.rollback()
-        raise
-
-    token = create_access_token(user.id)
-
-    return TokenResponse(
-        access_token=token,
-        expires_in=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserResponse.model_validate(user),
-    )
+    return _build_token_response(db, user)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -192,13 +213,85 @@ def login(
     except RateLimiterUnavailable:
         _rate_limit_unavailable()
 
-    token = create_access_token(user.id)
+    return _build_token_response(db, user)
 
-    return TokenResponse(
-        access_token=token,
-        expires_in=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserResponse.model_validate(user),
+
+@router.post("/refresh", response_model=TokenResponse)
+def refresh_access_token(
+    data: RefreshTokenRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        new_refresh_token, session = rotate_refresh_session(
+            db,
+            data.refresh_token,
+        )
+
+        user = session.user
+        access_token = create_access_token(user.id)
+
+        db.commit()
+
+        return TokenResponse(
+            access_token=access_token,
+            refresh_token=new_refresh_token,
+            expires_in=settings.AUTH_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            user=UserResponse.model_validate(user),
+        )
+
+    except RefreshTokenReuseDetected as exc:
+        # Persist revocation of all the user's active sessions.
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token reuse detected. Please sign in again.",
+        ) from exc
+
+    except RefreshSessionError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token is invalid or expired.",
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/logout")
+def logout(
+    data: RefreshTokenRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    revoke_refresh_session(
+        db,
+        data.refresh_token,
+        expected_user_id=current_user.id,
     )
+
+    db.commit()
+
+    return {"message": "Session signed out."}
+
+
+@router.post("/logout-all")
+def logout_all(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    revoked_count = revoke_all_user_sessions(
+        db,
+        current_user.id,
+    )
+
+    db.commit()
+
+    return {
+        "message": "All refresh sessions have been revoked.",
+        "revoked_sessions": revoked_count,
+    }
 
 
 @router.get("/me", response_model=UserResponse)
