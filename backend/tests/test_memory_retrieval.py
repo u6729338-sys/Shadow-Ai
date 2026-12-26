@@ -131,3 +131,112 @@ def test_relevant_memory_is_added_to_ai_context(
     )
 
     assert captured_model_ids == [None]
+
+def test_chat_never_receives_another_users_memories(
+    client,
+    monkeypatch,
+):
+    owner_headers = authenticated_headers(client, monkeypatch)
+
+    db_generator = client.app.dependency_overrides[
+        __import__("app.database", fromlist=["get_db"]).get_db
+    ]()
+    db = next(db_generator)
+
+    try:
+        from app.auth_models import User
+        from app.memory_models import Memory
+        from app.services.auth_service import create_access_token
+
+        second_user = User(
+            username="privateuser",
+            password_hash="unused-test-password-hash",
+            is_owner=False,
+            is_active=True,
+        )
+
+        db.add(second_user)
+        db.commit()
+        db.refresh(second_user)
+
+        second_user_headers = {
+            "Authorization": (
+                f"Bearer {create_access_token(second_user.id)}"
+            )
+        }
+
+        db.add(
+            Memory(
+                user_id=second_user.id,
+                content="Secret project codeword is ORCHID-742.",
+                category="important",
+                source="user",
+            )
+        )
+        db.commit()
+
+    finally:
+        db_generator.close()
+
+    captured_messages = []
+
+    async def fake_get_verified_model(model_id):
+        return {
+            "id": model_id,
+            "pricing": {
+                "prompt": "0",
+                "completion": "0",
+            },
+        }
+
+    async def fake_generate_response_with_usage(
+        messages,
+        model_id=None,
+    ):
+        captured_messages.extend(messages)
+
+        return {
+            "content": "I only received the current user's context.",
+            "provider": "openrouter",
+            "model_id": model_id or chat_service.settings.AI_MODEL,
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+        }
+
+    monkeypatch.setattr(
+        model_pricing_service,
+        "get_verified_model",
+        fake_get_verified_model,
+    )
+    monkeypatch.setattr(
+        chat_service,
+        "generate_response_with_usage",
+        fake_generate_response_with_usage,
+    )
+
+    response = client.post(
+        "/api/v1/chat",
+        headers=owner_headers,
+        json={
+            "content": "Tell me about my project.",
+        },
+    )
+
+    assert response.status_code == 200
+
+    prompt_text = "\n".join(
+        message["content"]
+        for message in captured_messages
+    )
+
+    assert "ORCHID-742" not in prompt_text
+    assert "Secret project codeword" not in prompt_text
+
+    second_user_memory_list = client.get(
+        "/api/v1/memories/",
+        headers=second_user_headers,
+    )
+
+    assert second_user_memory_list.status_code == 200
+    assert len(second_user_memory_list.json()) == 1
