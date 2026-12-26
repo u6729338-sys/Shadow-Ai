@@ -1,5 +1,8 @@
 
 from app.config import settings
+from app.auth_models import User
+from app.database import get_db
+from app.services.auth_service import create_access_token
 
 
 def authenticated_headers(client, monkeypatch):
@@ -37,6 +40,32 @@ def authenticated_headers(client, monkeypatch):
             f"Bearer {response.json()['access_token']}"
         )
     }
+
+
+def create_second_user_headers(client):
+    db_generator = client.app.dependency_overrides[get_db]()
+    db = next(db_generator)
+
+    try:
+        second_user = User(
+            username="seconduser",
+            password_hash="unused-test-password-hash",
+            is_owner=False,
+            is_active=True,
+        )
+
+        db.add(second_user)
+        db.commit()
+        db.refresh(second_user)
+
+        token = create_access_token(second_user.id)
+
+        return {
+            "Authorization": f"Bearer {token}",
+        }
+
+    finally:
+        db_generator.close()
 
 
 def test_memory_routes_require_authentication(client):
@@ -155,3 +184,57 @@ def test_delete_memory(client, monkeypatch):
 
     assert list_response.status_code == 200
     assert list_response.json() == []
+
+
+def test_users_cannot_access_each_others_memories(
+    client,
+    monkeypatch,
+):
+    owner_headers = authenticated_headers(client, monkeypatch)
+    second_user_headers = create_second_user_headers(client)
+
+    create_response = client.post(
+        "/api/v1/memories/",
+        headers=owner_headers,
+        json={
+            "content": "Private owner memory",
+            "category": "important",
+        },
+    )
+
+    assert create_response.status_code == 201
+    memory_id = create_response.json()["id"]
+
+    second_user_list = client.get(
+        "/api/v1/memories/",
+        headers=second_user_headers,
+    )
+
+    assert second_user_list.status_code == 200
+    assert second_user_list.json() == []
+
+    second_user_update = client.put(
+        f"/api/v1/memories/{memory_id}",
+        headers=second_user_headers,
+        json={
+            "content": "Attempted unauthorized update",
+        },
+    )
+
+    assert second_user_update.status_code == 404
+
+    second_user_delete = client.delete(
+        f"/api/v1/memories/{memory_id}",
+        headers=second_user_headers,
+    )
+
+    assert second_user_delete.status_code == 404
+
+    owner_list = client.get(
+        "/api/v1/memories/",
+        headers=owner_headers,
+    )
+
+    assert owner_list.status_code == 200
+    assert len(owner_list.json()) == 1
+    assert owner_list.json()[0]["content"] == "Private owner memory"
