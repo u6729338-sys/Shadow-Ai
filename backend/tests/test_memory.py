@@ -32,9 +32,11 @@ def authenticated_headers(client, monkeypatch):
 
     assert response.status_code == 201
 
-    token = response.json()["access_token"]
-
-    return {"Authorization": f"Bearer {token}"}
+    return {
+        "Authorization": (
+            f"Bearer {response.json()['access_token']}"
+        )
+    }
 
 
 def test_memory_routes_require_authentication(client):
@@ -50,7 +52,9 @@ def test_memory_routes_require_authentication(client):
         json={"content": "Unauthorized update"},
     ).status_code == 401
 
-    assert client.delete("/api/v1/memories/1").status_code == 401
+    assert client.delete(
+        "/api/v1/memories/1"
+    ).status_code == 401
 
 
 def test_create_memory(client, monkeypatch):
