@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db, init_db
 from app.models import Conversation, Message
+from app.auth_models import User
+from app.auth_dependencies import get_current_user
 from app.schemas import (
     ChatResponse,
     ConversationCreate,
@@ -30,7 +32,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     description="SHADOW Personal AI Intelligence System API",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
@@ -65,8 +67,20 @@ def health():
 def create_conversation(
     data: ConversationCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    conversation = Conversation(title=data.title.strip())
+    title = data.title.strip()
+
+    if not title:
+        raise HTTPException(
+            status_code=400,
+            detail="Conversation title cannot be empty.",
+        )
+
+    conversation = Conversation(
+        title=title,
+        user_id=current_user.id,
+    )
 
     db.add(conversation)
     db.commit()
@@ -79,9 +93,13 @@ def create_conversation(
     "/api/v1/conversations",
     response_model=list[ConversationResponse],
 )
-def list_conversations(db: Session = Depends(get_db)):
+def list_conversations(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     return (
         db.query(Conversation)
+        .filter(Conversation.user_id == current_user.id)
         .order_by(Conversation.updated_at.desc())
         .all()
     )
@@ -94,10 +112,16 @@ def list_conversations(db: Session = Depends(get_db)):
 def get_messages(
     conversation_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    conversation = db.query(Conversation).filter(
-        Conversation.id == conversation_id
-    ).first()
+    conversation = (
+        db.query(Conversation)
+        .filter(
+            Conversation.id == conversation_id,
+            Conversation.user_id == current_user.id,
+        )
+        .first()
+    )
 
     if conversation is None:
         raise HTTPException(
@@ -107,7 +131,7 @@ def get_messages(
 
     return (
         db.query(Message)
-        .filter(Message.conversation_id == conversation_id)
+        .filter(Message.conversation_id == conversation.id)
         .order_by(Message.created_at.asc())
         .all()
     )
@@ -117,10 +141,16 @@ def get_messages(
 def delete_conversation(
     conversation_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    conversation = db.query(Conversation).filter(
-        Conversation.id == conversation_id
-    ).first()
+    conversation = (
+        db.query(Conversation)
+        .filter(
+            Conversation.id == conversation_id,
+            Conversation.user_id == current_user.id,
+        )
+        .first()
+    )
 
     if conversation is None:
         raise HTTPException(
@@ -144,10 +174,12 @@ def delete_conversation(
 async def chat(
     data: MessageCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         result = await process_chat(
             db=db,
+            user_id=current_user.id,
             content=data.content,
             conversation_id=data.conversation_id,
             model_id=data.model_id,
@@ -160,6 +192,7 @@ async def chat(
         )
 
     except ValueError as exc:
+        db.rollback()
         raise HTTPException(
             status_code=400,
             detail=str(exc),
