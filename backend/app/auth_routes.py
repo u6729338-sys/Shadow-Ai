@@ -23,7 +23,8 @@ from app.services.auth_service import (
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
-MIN_OWNER_KEY_LENGTH = 32
+MIN_OWNER_KEY_LENGTH = 24
+MIN_AUTH_SECRET_LENGTH = 32
 
 
 @router.post(
@@ -46,7 +47,7 @@ def setup_owner(
         not configured_key
         or len(configured_key.encode("utf-8")) < MIN_OWNER_KEY_LENGTH
         or not secret_key
-        or len(secret_key.encode("utf-8")) < 32
+        or len(secret_key.encode("utf-8")) < MIN_AUTH_SECRET_LENGTH
     ):
         raise HTTPException(
             status_code=503,
