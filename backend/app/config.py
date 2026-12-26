@@ -66,6 +66,10 @@ class Settings:
         os.getenv("SHADOW_AUTH_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
     )
 
+    AUTH_REFRESH_TOKEN_EXPIRE_DAYS = int(
+        os.getenv("SHADOW_AUTH_REFRESH_TOKEN_EXPIRE_DAYS", "30")
+    )
+
     OWNER_SETUP_KEY = os.getenv(
         "SHADOW_OWNER_SETUP_KEY",
         "",
