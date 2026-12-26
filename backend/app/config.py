@@ -27,7 +27,7 @@ def env_bool(name: str, default: bool = False) -> bool:
 
 class Settings:
     APP_NAME = os.getenv("APP_NAME", "SHADOW AI")
-    APP_ENV = os.getenv("APP_ENV", "development")
+    APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 
     API_HOST = os.getenv("API_HOST", "0.0.0.0")
     API_PORT = int(os.getenv("API_PORT", "8000"))
@@ -70,6 +70,25 @@ class Settings:
         "SHADOW_OWNER_SETUP_KEY",
         "",
     ).strip()
+
+    # Redis connection for shared security controls.
+    REDIS_URL = os.getenv(
+        "SHADOW_REDIS_URL",
+        "",
+    ).strip()
+
+    # Login rate-limit policy.
+    AUTH_LOGIN_MAX_ATTEMPTS = int(
+        os.getenv("SHADOW_AUTH_LOGIN_MAX_ATTEMPTS", "5")
+    )
+
+    AUTH_LOGIN_WINDOW_SECONDS = int(
+        os.getenv("SHADOW_AUTH_LOGIN_WINDOW_SECONDS", "900")
+    )
+
+    AUTH_LOGIN_BLOCK_SECONDS = int(
+        os.getenv("SHADOW_AUTH_LOGIN_BLOCK_SECONDS", "900")
+    )
 
     # Usage and spending safeguards.
     ALLOW_PAID_MODELS = env_bool(
