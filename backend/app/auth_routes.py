@@ -1,7 +1,7 @@
 
 import hmac
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,12 @@ from app.auth_schemas import (
 )
 from app.config import settings
 from app.database import get_db
+from app.services.auth_rate_limit import (
+    RateLimiterUnavailable,
+    check_login_allowed,
+    record_login_failure,
+    reset_login_failures,
+)
 from app.services.auth_service import (
     create_access_token,
     hash_password,
@@ -25,6 +31,13 @@ router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
 MIN_OWNER_KEY_LENGTH = 24
 MIN_AUTH_SECRET_LENGTH = 32
+
+
+def _rate_limit_unavailable():
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Login protection is temporarily unavailable.",
+    )
 
 
 @router.post(
@@ -122,24 +135,57 @@ def setup_owner(
 @router.post("/login", response_model=TokenResponse)
 def login(
     data: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
-    user = (
-        db.query(User)
-        .filter(User.username == data.username)
-        .first()
-    )
+    client_host = request.client.host if request.client else None
 
-    if (
-        user is None
-        or not user.is_active
-        or not verify_password(data.password, user.password_hash)
-    ):
+    if not client_host:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password.",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to verify the client connection.",
         )
+
+    account_identifier = f"account:{data.username.strip().lower()}"
+    ip_identifier = f"ip:{client_host}"
+
+    try:
+        account_wait = check_login_allowed(account_identifier)
+        ip_wait = check_login_allowed(ip_identifier)
+
+        retry_after = max(account_wait, ip_wait)
+
+        if retry_after > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many login attempts. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+        user = (
+            db.query(User)
+            .filter(User.username == data.username)
+            .first()
+        )
+
+        if (
+            user is None
+            or not user.is_active
+            or not verify_password(data.password, user.password_hash)
+        ):
+            record_login_failure(account_identifier)
+            record_login_failure(ip_identifier)
+
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username or password.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+        reset_login_failures(account_identifier)
+
+    except RateLimiterUnavailable:
+        _rate_limit_unavailable()
 
     token = create_access_token(user.id)
 
