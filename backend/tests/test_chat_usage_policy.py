@@ -1,8 +1,50 @@
 
+from app.config import settings
 from app.services import chat_service, model_pricing_service
 
 
-def test_paid_model_is_blocked_before_provider_call(client, monkeypatch):
+def authenticated_headers(client, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "OWNER_SETUP_KEY",
+        "test-owner-setup-key-123456",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AUTH_SECRET_KEY",
+        "test-auth-secret-key-that-is-at-least-32-bytes-long",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AUTH_ACCESS_TOKEN_EXPIRE_MINUTES",
+        30,
+    )
+
+    response = client.post(
+        "/api/v1/auth/setup-owner",
+        headers={
+            "X-SHADOW-Owner-Key": "test-owner-setup-key-123456",
+        },
+        json={
+            "username": "shadowowner",
+            "password": "a-strong-test-password-123",
+        },
+    )
+
+    assert response.status_code == 201
+
+    return {
+        "Authorization": (
+            f"Bearer {response.json()['access_token']}"
+        )
+    }
+
+
+def test_paid_model_is_blocked_before_provider_call(
+    client,
+    monkeypatch,
+):
+    headers = authenticated_headers(client, monkeypatch)
     provider_called = False
 
     async def fake_get_verified_model(model_id):
@@ -42,6 +84,7 @@ def test_paid_model_is_blocked_before_provider_call(client, monkeypatch):
 
     response = client.post(
         "/api/v1/chat",
+        headers=headers,
         json={
             "content": "Test paid model",
             "model_id": "provider/paid-model",
@@ -57,6 +100,7 @@ def test_unknown_pricing_is_blocked_before_provider_call(
     client,
     monkeypatch,
 ):
+    headers = authenticated_headers(client, monkeypatch)
     provider_called = False
 
     async def fake_get_verified_model(model_id):
@@ -96,6 +140,7 @@ def test_unknown_pricing_is_blocked_before_provider_call(
 
     response = client.post(
         "/api/v1/chat",
+        headers=headers,
         json={
             "content": "Test unknown pricing",
             "model_id": "provider/unknown-model",
@@ -108,6 +153,7 @@ def test_unknown_pricing_is_blocked_before_provider_call(
 
 
 def test_catalogue_failure_blocks_chat(client, monkeypatch):
+    headers = authenticated_headers(client, monkeypatch)
     provider_called = False
 
     async def fake_get_verified_model(model_id):
@@ -143,6 +189,7 @@ def test_catalogue_failure_blocks_chat(client, monkeypatch):
 
     response = client.post(
         "/api/v1/chat",
+        headers=headers,
         json={
             "content": "Test catalogue failure",
             "model_id": "provider/model",
