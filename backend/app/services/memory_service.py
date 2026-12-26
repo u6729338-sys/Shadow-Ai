@@ -16,6 +16,7 @@ ALLOWED_CATEGORIES = {
 
 def save_memory(
     db: Session,
+    user_id: int,
     content: str,
     category: str = "general",
     source: str = "conversation",
@@ -34,6 +35,7 @@ def save_memory(
         raise ValueError("Invalid memory category.")
 
     memory = Memory(
+        user_id=user_id,
         content=content,
         category=category,
         source=source[:50],
@@ -48,10 +50,13 @@ def save_memory(
 
 def get_memories(
     db: Session,
+    user_id: int,
     category: str | None = None,
     limit: int = 100,
 ) -> list[Memory]:
-    query = db.query(Memory)
+    query = db.query(Memory).filter(
+        Memory.user_id == user_id
+    )
 
     if category:
         category = category.strip().lower()
@@ -72,13 +77,19 @@ def get_memories(
 
 def update_memory(
     db: Session,
+    user_id: int,
     memory_id: int,
     content: str,
     category: str | None = None,
 ) -> Memory:
-    memory = db.query(Memory).filter(
-        Memory.id == memory_id
-    ).first()
+    memory = (
+        db.query(Memory)
+        .filter(
+            Memory.id == memory_id,
+            Memory.user_id == user_id,
+        )
+        .first()
+    )
 
     if memory is None:
         raise ValueError("Memory not found.")
@@ -107,10 +118,19 @@ def update_memory(
     return memory
 
 
-def delete_memory(db: Session, memory_id: int) -> bool:
-    memory = db.query(Memory).filter(
-        Memory.id == memory_id
-    ).first()
+def delete_memory(
+    db: Session,
+    user_id: int,
+    memory_id: int,
+) -> bool:
+    memory = (
+        db.query(Memory)
+        .filter(
+            Memory.id == memory_id,
+            Memory.user_id == user_id,
+        )
+        .first()
+    )
 
     if memory is None:
         return False
