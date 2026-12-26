@@ -1,11 +1,51 @@
 
+from app.config import settings
 from app.services import chat_service, model_pricing_service
+
+
+def authenticated_headers(client, monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "OWNER_SETUP_KEY",
+        "test-owner-setup-key-123456",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AUTH_SECRET_KEY",
+        "test-auth-secret-key-that-is-at-least-32-bytes-long",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AUTH_ACCESS_TOKEN_EXPIRE_MINUTES",
+        30,
+    )
+
+    response = client.post(
+        "/api/v1/auth/setup-owner",
+        headers={
+            "X-SHADOW-Owner-Key": "test-owner-setup-key-123456",
+        },
+        json={
+            "username": "shadowowner",
+            "password": "a-strong-test-password-123",
+        },
+    )
+
+    assert response.status_code == 201
+
+    return {
+        "Authorization": (
+            f"Bearer {response.json()['access_token']}"
+        )
+    }
 
 
 def test_relevant_memory_is_added_to_ai_context(
     client,
     monkeypatch,
 ):
+    headers = authenticated_headers(client, monkeypatch)
+
     captured_messages = []
     captured_model_ids = []
 
@@ -48,6 +88,7 @@ def test_relevant_memory_is_added_to_ai_context(
 
     memory_response = client.post(
         "/api/v1/memories/",
+        headers=headers,
         json={
             "content": "SHADOW is my personal AI assistant project.",
             "category": "project",
@@ -78,4 +119,3 @@ def test_relevant_memory_is_added_to_ai_context(
     )
 
     assert captured_model_ids == [None]
-    
