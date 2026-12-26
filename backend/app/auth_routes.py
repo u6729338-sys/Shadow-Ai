@@ -23,6 +23,8 @@ from app.services.auth_service import (
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
+MIN_OWNER_KEY_LENGTH = 32
+
 
 @router.post(
     "/setup-owner",
@@ -40,14 +42,20 @@ def setup_owner(
     configured_key = settings.OWNER_SETUP_KEY
     secret_key = settings.AUTH_SECRET_KEY
 
-    if not configured_key or not secret_key:
+    if (
+        not configured_key
+        or len(configured_key.encode("utf-8")) < MIN_OWNER_KEY_LENGTH
+        or not secret_key
+        or len(secret_key.encode("utf-8")) < 32
+    ):
         raise HTTPException(
             status_code=503,
             detail="Owner setup is not securely configured.",
         )
 
     if not owner_key or not hmac.compare_digest(
-        owner_key, configured_key
+        owner_key,
+        configured_key,
     ):
         raise HTTPException(
             status_code=403,
@@ -85,15 +93,18 @@ def setup_owner(
             is_owner=True,
             is_active=True,
         )
+
         db.add(user)
         db.commit()
         db.refresh(user)
+
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
             status_code=409,
             detail="Owner setup could not be completed. Check whether setup has already been used.",
         ) from exc
+
     except Exception:
         db.rollback()
         raise
