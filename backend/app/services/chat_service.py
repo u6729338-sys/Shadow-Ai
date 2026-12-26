@@ -38,7 +38,7 @@ def _keywords(text):
         "could", "should", "about", "into", "your", "you",
         "are", "was", "were", "will", "can", "how", "why",
         "who", "its", "not", "but", "then", "them", "they",
-        "their", "there", "here", "just", "please"
+        "their", "there", "here", "just", "please",
     }
 
     return {
@@ -47,8 +47,17 @@ def _keywords(text):
     }
 
 
-def _get_relevant_memories(db, user_message, limit=5):
-    memories = db.query(Memory).all()
+def _get_relevant_memories(
+    db,
+    user_id,
+    user_message,
+    limit=5,
+):
+    memories = (
+        db.query(Memory)
+        .filter(Memory.user_id == user_id)
+        .all()
+    )
 
     message_keywords = _keywords(user_message)
     scored_memories = []
@@ -73,7 +82,10 @@ def _get_relevant_memories(db, user_message, limit=5):
         reverse=True,
     )
 
-    return [memory for _, memory in scored_memories[:limit]]
+    return [
+        memory
+        for _, memory in scored_memories[:limit]
+    ]
 
 
 def _build_memory_context(memories):
@@ -82,17 +94,20 @@ def _build_memory_context(memories):
 
     lines = [
         "Relevant saved memories provided by the user:",
-        "Use these only when relevant to the current conversation."
+        "Use these only when relevant to the current conversation.",
     ]
 
     for memory in memories:
-        lines.append(f"- [{memory.category}] {memory.content}")
+        lines.append(
+            f"- [{memory.category}] {memory.content}"
+        )
 
     return "\n".join(lines)
 
 
 async def process_chat(
     db,
+    user_id,
     content,
     conversation_id=None,
     model_id=None,
@@ -109,10 +124,12 @@ async def process_chat(
             raise ValueError("Model ID cannot be empty.")
 
     effective_model_id = (
-        model_id if model_id is not None else settings.AI_MODEL
+        model_id
+        if model_id is not None
+        else settings.AI_MODEL
     )
 
-    # Verify pricing before creating or changing a conversation.
+    # Verify pricing and model policy before changing data.
     try:
         verified_model = (
             await model_pricing_service.get_verified_model(
@@ -129,25 +146,40 @@ async def process_chat(
         raise ValueError(str(exc)) from exc
 
     if conversation_id is None:
-        conversation = Conversation(title=content[:200])
+        conversation = Conversation(
+            user_id=user_id,
+            title=content[:200],
+        )
+
         db.add(conversation)
         db.flush()
+
     else:
         conversation = (
             db.query(Conversation)
-            .filter(Conversation.id == conversation_id)
+            .filter(
+                Conversation.id == conversation_id,
+                Conversation.user_id == user_id,
+            )
             .first()
         )
 
         if conversation is None:
             raise ValueError("Conversation not found.")
 
-    memories = _get_relevant_memories(db, content)
+    memories = _get_relevant_memories(
+        db=db,
+        user_id=user_id,
+        user_message=content,
+    )
+
     memory_context = _build_memory_context(memories)
 
     history = (
         db.query(Message)
-        .filter(Message.conversation_id == conversation.id)
+        .filter(
+            Message.conversation_id == conversation.id
+        )
         .order_by(Message.created_at.desc())
         .limit(20)
         .all()
@@ -155,7 +187,12 @@ async def process_chat(
 
     history.reverse()
 
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages = [
+        {
+            "role": "system",
+            "content": SYSTEM_PROMPT,
+        }
+    ]
 
     if memory_context:
         messages.append({
@@ -169,7 +206,10 @@ async def process_chat(
             "content": message.content,
         })
 
-    messages.append({"role": "user", "content": content})
+    messages.append({
+        "role": "user",
+        "content": content,
+    })
 
     provider_result = await generate_response_with_usage(
         messages,
@@ -177,12 +217,19 @@ async def process_chat(
     )
 
     if not isinstance(provider_result, dict):
-        raise ValueError("AI provider returned invalid usage data.")
+        raise ValueError(
+            "AI provider returned invalid usage data."
+        )
 
     assistant_reply = provider_result.get("content")
 
-    if not isinstance(assistant_reply, str) or not assistant_reply.strip():
-        raise ValueError("AI provider returned an empty response.")
+    if (
+        not isinstance(assistant_reply, str)
+        or not assistant_reply.strip()
+    ):
+        raise ValueError(
+            "AI provider returned an empty response."
+        )
 
     user_message = Message(
         conversation_id=conversation.id,
@@ -218,4 +265,3 @@ async def process_chat(
         "user_message": user_message,
         "assistant_message": assistant_message,
     }
-    
