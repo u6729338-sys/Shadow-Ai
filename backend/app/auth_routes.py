@@ -1,3 +1,4 @@
+
 import hmac
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -15,6 +16,7 @@ from app.auth_schemas import (
 )
 from app.config import settings
 from app.database import get_db
+from app.services.auth_audit_service import record_auth_event
 from app.services.auth_rate_limit import (
     RateLimiterUnavailable,
     check_login_allowed,
@@ -35,7 +37,11 @@ from app.services.refresh_session_service import (
     rotate_refresh_session,
 )
 
-router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+
+router = APIRouter(
+    prefix="/api/v1/auth",
+    tags=["authentication"],
+)
 
 MIN_OWNER_KEY_LENGTH = 24
 MIN_AUTH_SECRET_LENGTH = 32
@@ -140,17 +146,22 @@ def setup_owner(
         )
 
         db.add(user)
-        db.commit()
-        db.refresh(user)
+        db.flush()
+
+        record_auth_event(
+            db,
+            "owner_setup",
+            user.id,
+        )
+
+        return _build_token_response(db, user)
 
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="Owner setup could not be completed. Check whether setup has already been used.",
+            detail="Owner setup could not be completed.",
         ) from exc
-
-    return _build_token_response(db, user)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -163,7 +174,7 @@ def login(
 
     if not client_host:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            status_code=503,
             detail="Unable to verify the client connection.",
         )
 
@@ -178,7 +189,7 @@ def login(
 
         if retry_after > 0:
             raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                status_code=429,
                 detail="Too many login attempts. Try again later.",
                 headers={"Retry-After": str(retry_after)},
             )
@@ -202,8 +213,15 @@ def login(
             record_login_failure(account_identifier)
             record_login_failure(ip_identifier)
 
+            record_auth_event(
+                db,
+                "login_failure",
+                user.id if user is not None else None,
+            )
+            db.commit()
+
             raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
+                status_code=401,
                 detail="Invalid username or password.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
@@ -212,6 +230,12 @@ def login(
 
     except RateLimiterUnavailable:
         _rate_limit_unavailable()
+
+    record_auth_event(
+        db,
+        "login_success",
+        user.id,
+    )
 
     return _build_token_response(db, user)
 
@@ -228,7 +252,14 @@ def refresh_access_token(
         )
 
         user = session.user
+
         access_token = create_access_token(user.id)
+
+        record_auth_event(
+            db,
+            "refresh_success",
+            user.id,
+        )
 
         db.commit()
 
@@ -240,17 +271,22 @@ def refresh_access_token(
         )
 
     except RefreshTokenReuseDetected as exc:
-        # Persist revocation of all the user's active sessions.
+        record_auth_event(
+            db,
+            "refresh_reuse",
+        )
         db.commit()
+
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=401,
             detail="Refresh token reuse detected. Please sign in again.",
         ) from exc
 
     except RefreshSessionError as exc:
         db.rollback()
+
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=401,
             detail="Refresh token is invalid or expired.",
         ) from exc
 
@@ -271,6 +307,12 @@ def logout(
         expected_user_id=current_user.id,
     )
 
+    record_auth_event(
+        db,
+        "logout",
+        current_user.id,
+    )
+
     db.commit()
 
     return {"message": "Session signed out."}
@@ -283,6 +325,12 @@ def logout_all(
 ):
     revoked_count = revoke_all_user_sessions(
         db,
+        current_user.id,
+    )
+
+    record_auth_event(
+        db,
+        "logout_all",
         current_user.id,
     )
 
