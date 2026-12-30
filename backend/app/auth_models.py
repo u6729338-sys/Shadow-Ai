@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -31,17 +32,8 @@ class User(Base):
 
     password_hash = Column(String(255), nullable=False)
 
-    is_owner = Column(
-        Boolean,
-        nullable=False,
-        default=False,
-    )
-
-    is_active = Column(
-        Boolean,
-        nullable=False,
-        default=True,
-    )
+    is_owner = Column(Boolean, nullable=False, default=False)
+    is_active = Column(Boolean, nullable=False, default=True)
 
     created_at = Column(
         DateTime(timezone=True),
@@ -63,6 +55,11 @@ class User(Base):
         "RefreshSession",
         back_populates="user",
         cascade="all, delete-orphan",
+    )
+
+    auth_events = relationship(
+        "AuthEvent",
+        back_populates="user",
     )
 
 
@@ -97,12 +94,40 @@ class RefreshSession(Base):
         index=True,
     )
 
-    revoked_at = Column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship(
         "User",
         back_populates="refresh_sessions",
+    )
+
+
+class AuthEvent(Base):
+    __tablename__ = "auth_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    event_type = Column(
+        String(64),
+        nullable=False,
+        index=True,
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        index=True,
+    )
+
+    user = relationship(
+        "User",
+        back_populates="auth_events",
     )
