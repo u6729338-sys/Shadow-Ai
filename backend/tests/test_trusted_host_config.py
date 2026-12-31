@@ -1,52 +1,61 @@
 
-from app.config import Settings
+from app.config import parse_trusted_hosts
 
 
-def test_development_trusted_hosts_have_safe_local_defaults(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.delenv("SHADOW_TRUSTED_HOSTS", raising=False)
+def test_development_trusted_hosts_have_safe_local_defaults():
+    hosts = parse_trusted_hosts("development", None)
 
-    settings = Settings()
-
-    assert "localhost" in settings.TRUSTED_HOSTS
-    assert "127.0.0.1" in settings.TRUSTED_HOSTS
-    assert "testserver" in settings.TRUSTED_HOSTS
-
-
-def test_production_trusted_hosts_require_explicit_configuration(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.delenv("SHADOW_TRUSTED_HOSTS", raising=False)
-
-    settings = Settings()
-
-    assert settings.TRUSTED_HOSTS == []
+    assert hosts == [
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+    ]
 
 
-def test_trusted_hosts_parse_multiple_values(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv(
-        "SHADOW_TRUSTED_HOSTS",
+def test_test_environment_has_safe_local_defaults():
+    hosts = parse_trusted_hosts("test", None)
+
+    assert hosts == [
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+    ]
+
+
+def test_production_trusted_hosts_require_explicit_configuration():
+    hosts = parse_trusted_hosts("production", None)
+
+    assert hosts == []
+
+
+def test_trusted_hosts_parse_multiple_values():
+    hosts = parse_trusted_hosts(
+        "production",
         "api.example.com, app.example.com ",
     )
 
-    settings = Settings()
-
-    assert settings.TRUSTED_HOSTS == [
+    assert hosts == [
         "api.example.com",
         "app.example.com",
     ]
 
 
-def test_trusted_hosts_remove_empty_values(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv(
-        "SHADOW_TRUSTED_HOSTS",
+def test_trusted_hosts_remove_empty_values():
+    hosts = parse_trusted_hosts(
+        "production",
         "api.example.com,, app.example.com,",
     )
 
-    settings = Settings()
-
-    assert settings.TRUSTED_HOSTS == [
+    assert hosts == [
         "api.example.com",
         "app.example.com",
     ]
+
+
+def test_explicit_hosts_override_development_defaults():
+    hosts = parse_trusted_hosts(
+        "development",
+        "shadow.local",
+    )
+
+    assert hosts == ["shadow.local"]
