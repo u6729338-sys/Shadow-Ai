@@ -57,3 +57,15 @@ class AuthEventPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class AuthCheckpointVerificationRequest(BaseModel):
+    checkpoint: dict
+    signature: str = Field(
+        min_length=64,
+        max_length=64,
+        pattern=r"^[a-fA-F0-9]{64}$",
+    )
+    algorithm: str = Field(
+        pattern=r"^HMAC-SHA256$",
+    )
