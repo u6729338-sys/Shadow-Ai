@@ -10,11 +10,7 @@ from app.security_config import (
 
 def configure_production(monkeypatch):
     monkeypatch.setattr(settings, "APP_ENV", "production")
-    monkeypatch.setattr(
-        settings,
-        "AUTH_SECRET_KEY",
-        "a" * 40,
-    )
+    monkeypatch.setattr(settings, "AUTH_SECRET_KEY", "a" * 40)
     monkeypatch.setattr(
         settings,
         "AUDIT_CHECKPOINT_SECRET",
@@ -29,6 +25,17 @@ def configure_production(monkeypatch):
         settings,
         "REDIS_URL",
         "redis://localhost:6379/0",
+    )
+    monkeypatch.setattr(
+        settings,
+        "AI_BASE_URL",
+        "https://openrouter.ai/api/v1",
+    )
+    monkeypatch.setattr(settings, "ALLOW_PAID_MODELS", False)
+    monkeypatch.setattr(
+        settings,
+        "REQUIRE_PAID_MODEL_APPROVAL",
+        True,
     )
 
 
@@ -88,3 +95,48 @@ def test_missing_redis_is_rejected(monkeypatch):
 
     with pytest.raises(SecurityConfigurationError):
         validate_security_configuration()
+
+
+def test_http_ai_provider_url_is_rejected(monkeypatch):
+    configure_production(monkeypatch)
+    monkeypatch.setattr(
+        settings,
+        "AI_BASE_URL",
+        "http://provider.example/api",
+    )
+
+    with pytest.raises(SecurityConfigurationError):
+        validate_security_configuration()
+
+
+def test_invalid_ai_provider_url_is_rejected(monkeypatch):
+    configure_production(monkeypatch)
+    monkeypatch.setattr(settings, "AI_BASE_URL", "not-a-valid-url")
+
+    with pytest.raises(SecurityConfigurationError):
+        validate_security_configuration()
+
+
+def test_paid_models_without_approval_are_rejected(monkeypatch):
+    configure_production(monkeypatch)
+    monkeypatch.setattr(settings, "ALLOW_PAID_MODELS", True)
+    monkeypatch.setattr(
+        settings,
+        "REQUIRE_PAID_MODEL_APPROVAL",
+        False,
+    )
+
+    with pytest.raises(SecurityConfigurationError):
+        validate_security_configuration()
+
+
+def test_paid_models_with_approval_are_allowed(monkeypatch):
+    configure_production(monkeypatch)
+    monkeypatch.setattr(settings, "ALLOW_PAID_MODELS", True)
+    monkeypatch.setattr(
+        settings,
+        "REQUIRE_PAID_MODEL_APPROVAL",
+        True,
+    )
+
+    validate_security_configuration()
