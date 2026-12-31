@@ -120,7 +120,6 @@ class Settings:
     ).strip()
 
     # Cross-Origin Resource Sharing (CORS).
-    # Only explicitly listed browser origins may access the API.
     CORS_ALLOWED_ORIGINS = [
         origin.strip().rstrip("/")
         for origin in os.getenv(
@@ -128,6 +127,24 @@ class Settings:
             "",
         ).split(",")
         if origin.strip()
+    ]
+
+    # Host header protection.
+    # Development defaults support local testing.
+    # Production hosts must be explicitly configured.
+    _default_trusted_hosts = (
+        "localhost,127.0.0.1,testserver"
+        if APP_ENV in {"development", "test"}
+        else ""
+    )
+
+    TRUSTED_HOSTS = [
+        host.strip()
+        for host in os.getenv(
+            "SHADOW_TRUSTED_HOSTS",
+            _default_trusted_hosts,
+        ).split(",")
+        if host.strip()
     ]
 
 
