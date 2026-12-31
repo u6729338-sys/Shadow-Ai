@@ -25,6 +25,24 @@ def env_bool(name: str, default: bool = False) -> bool:
     }
 
 
+def parse_trusted_hosts(
+    app_env: str,
+    configured_hosts: str | None,
+) -> list[str]:
+    if configured_hosts is None:
+        configured_hosts = (
+            "localhost,127.0.0.1,testserver"
+            if app_env.strip().lower() in {"development", "test"}
+            else ""
+        )
+
+    return [
+        host.strip()
+        for host in configured_hosts.split(",")
+        if host.strip()
+    ]
+
+
 class Settings:
     APP_NAME = os.getenv("APP_NAME", "SHADOW AI")
     APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
@@ -56,7 +74,6 @@ class Settings:
 
     AI_TIMEOUT = float(os.getenv("AI_TIMEOUT", "60"))
 
-    # Authentication settings.
     AUTH_SECRET_KEY = os.getenv(
         "SHADOW_AUTH_SECRET_KEY",
         "",
@@ -75,13 +92,11 @@ class Settings:
         "",
     ).strip()
 
-    # Redis connection for shared security controls.
     REDIS_URL = os.getenv(
         "SHADOW_REDIS_URL",
         "",
     ).strip()
 
-    # Login rate-limit policy.
     AUTH_LOGIN_MAX_ATTEMPTS = int(
         os.getenv("SHADOW_AUTH_LOGIN_MAX_ATTEMPTS", "5")
     )
@@ -94,7 +109,6 @@ class Settings:
         os.getenv("SHADOW_AUTH_LOGIN_BLOCK_SECONDS", "900")
     )
 
-    # Usage and spending safeguards.
     ALLOW_PAID_MODELS = env_bool(
         "SHADOW_ALLOW_PAID_MODELS",
         False,
@@ -113,13 +127,11 @@ class Settings:
         os.getenv("SHADOW_MAX_REQUEST_COST_USD", "0")
     )
 
-    # External authentication audit checkpoint signing key.
     AUDIT_CHECKPOINT_SECRET = os.getenv(
         "SHADOW_AUDIT_CHECKPOINT_SECRET",
         "",
     ).strip()
 
-    # Cross-Origin Resource Sharing (CORS).
     CORS_ALLOWED_ORIGINS = [
         origin.strip().rstrip("/")
         for origin in os.getenv(
@@ -129,23 +141,10 @@ class Settings:
         if origin.strip()
     ]
 
-    # Host header protection.
-    # Development defaults support local testing.
-    # Production hosts must be explicitly configured.
-    _default_trusted_hosts = (
-        "localhost,127.0.0.1,testserver"
-        if APP_ENV in {"development", "test"}
-        else ""
+    TRUSTED_HOSTS = parse_trusted_hosts(
+        APP_ENV,
+        os.getenv("SHADOW_TRUSTED_HOSTS"),
     )
-
-    TRUSTED_HOSTS = [
-        host.strip()
-        for host in os.getenv(
-            "SHADOW_TRUSTED_HOSTS",
-            _default_trusted_hosts,
-        ).split(",")
-        if host.strip()
-    ]
 
 
 settings = Settings()
