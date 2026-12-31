@@ -113,5 +113,11 @@ class Settings:
         os.getenv("SHADOW_MAX_REQUEST_COST_USD", "0")
     )
 
+    # External authentication audit checkpoint signing key.
+    AUDIT_CHECKPOINT_SECRET = os.getenv(
+        "SHADOW_AUDIT_CHECKPOINT_SECRET",
+        "",
+    ).strip()
+
 
 settings = Settings()
