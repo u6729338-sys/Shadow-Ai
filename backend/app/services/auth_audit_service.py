@@ -5,7 +5,7 @@ import json
 
 from sqlalchemy.orm import Session
 
-from app.auth_models import AuthEvent
+from app.auth_models import AuthEvent, utc_now
 
 
 ALLOWED_AUTH_EVENTS = {
@@ -22,14 +22,12 @@ GENESIS_HASH = "0" * 64
 
 
 def _canonical_payload(
-    event_id: int,
     user_id: int | None,
     event_type: str,
     created_at,
     previous_hash: str,
 ) -> bytes:
     payload = {
-        "id": event_id,
         "user_id": user_id,
         "event_type": event_type,
         "created_at": created_at.isoformat(),
@@ -44,18 +42,16 @@ def _canonical_payload(
 
 
 def calculate_event_hash(
-    event_id: int,
     user_id: int | None,
     event_type: str,
     created_at,
     previous_hash: str,
 ) -> str:
     payload = _canonical_payload(
-        event_id,
-        user_id,
-        event_type,
-        created_at,
-        previous_hash,
+        user_id=user_id,
+        event_type=event_type,
+        created_at=created_at,
+        previous_hash=previous_hash,
     )
 
     return hashlib.sha256(payload).hexdigest()
@@ -81,27 +77,26 @@ def record_auth_event(
         else GENESIS_HASH
     )
 
-    event = AuthEvent(
+    created_at = utc_now()
+
+    event_hash = calculate_event_hash(
         user_id=user_id,
         event_type=event_type,
-        previous_hash=previous_hash,
-        event_hash="",
-    )
-
-    db.add(event)
-
-    # Obtain the database-generated ID and timestamp.
-    db.flush()
-
-    event.event_hash = calculate_event_hash(
-        event_id=event.id,
-        user_id=event.user_id,
-        event_type=event.event_type,
-        created_at=event.created_at,
+        created_at=created_at,
         previous_hash=previous_hash,
     )
 
-    return event
+    event_record = AuthEvent(
+        user_id=user_id,
+        event_type=event_type,
+        created_at=created_at,
+        previous_hash=previous_hash,
+        event_hash=event_hash,
+    )
+
+    db.add(event_record)
+
+    return event_record
 
 
 def verify_auth_event_chain(db: Session) -> dict:
@@ -113,38 +108,37 @@ def verify_auth_event_chain(db: Session) -> dict:
 
     expected_previous_hash = GENESIS_HASH
 
-    for event in events:
+    for event_record in events:
         if not hmac.compare_digest(
-            event.previous_hash,
+            event_record.previous_hash,
             expected_previous_hash,
         ):
             return {
                 "valid": False,
-                "checked_events": event.id,
-                "failed_event_id": event.id,
+                "checked_events": event_record.id,
+                "failed_event_id": event_record.id,
                 "reason": "Previous event hash does not match.",
             }
 
         expected_hash = calculate_event_hash(
-            event_id=event.id,
-            user_id=event.user_id,
-            event_type=event.event_type,
-            created_at=event.created_at,
-            previous_hash=event.previous_hash,
+            user_id=event_record.user_id,
+            event_type=event_record.event_type,
+            created_at=event_record.created_at,
+            previous_hash=event_record.previous_hash,
         )
 
         if not hmac.compare_digest(
-            event.event_hash,
+            event_record.event_hash,
             expected_hash,
         ):
             return {
                 "valid": False,
-                "checked_events": event.id,
-                "failed_event_id": event.id,
+                "checked_events": event_record.id,
+                "failed_event_id": event_record.id,
                 "reason": "Event content hash does not match.",
             }
 
-        expected_previous_hash = event.event_hash
+        expected_previous_hash = event_record.event_hash
 
     return {
         "valid": True,
