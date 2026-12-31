@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
@@ -21,16 +22,31 @@ ALLOWED_AUTH_EVENTS = {
 GENESIS_HASH = "0" * 64
 
 
+def normalize_timestamp(value: datetime) -> str:
+    """
+    Normalize timestamps to UTC with an explicit timezone.
+
+    SQLite may return timezone-aware database timestamps as naive
+    datetime objects. Treat naive values as UTC for consistent hashing.
+    """
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    else:
+        value = value.astimezone(timezone.utc)
+
+    return value.isoformat()
+
+
 def _canonical_payload(
     user_id: int | None,
     event_type: str,
-    created_at,
+    created_at: datetime,
     previous_hash: str,
 ) -> bytes:
     payload = {
         "user_id": user_id,
         "event_type": event_type,
-        "created_at": created_at.isoformat(),
+        "created_at": normalize_timestamp(created_at),
         "previous_hash": previous_hash,
     }
 
@@ -44,7 +60,7 @@ def _canonical_payload(
 def calculate_event_hash(
     user_id: int | None,
     event_type: str,
-    created_at,
+    created_at: datetime,
     previous_hash: str,
 ) -> str:
     payload = _canonical_payload(
