@@ -4,10 +4,18 @@ from sqlalchemy.orm import Session
 
 from app.auth_dependencies import get_current_user
 from app.auth_models import User
-from app.auth_schemas import AuthEventPage, AuthEventResponse
+from app.auth_schemas import (
+    AuthCheckpointVerificationRequest,
+    AuthEventPage,
+    AuthEventResponse,
+)
 from app.database import get_db
 from app.services.auth_audit_query_service import get_auth_events
 from app.services.auth_audit_service import verify_auth_event_chain
+from app.services.auth_checkpoint_service import (
+    create_audit_checkpoint,
+    verify_audit_checkpoint,
+)
 
 
 router = APIRouter(
@@ -73,3 +81,46 @@ def check_auth_event_integrity(
     owner: User = Depends(require_owner),
 ):
     return verify_auth_event_chain(db)
+
+
+@router.get("/integrity/checkpoint")
+def export_auth_integrity_checkpoint(
+    db: Session = Depends(get_db),
+    owner: User = Depends(require_owner),
+):
+    try:
+        return create_audit_checkpoint(db)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Audit checkpoint signing is not configured.",
+        ) from exc
+
+
+@router.post("/integrity/checkpoint/verify")
+def verify_external_auth_checkpoint(
+    data: AuthCheckpointVerificationRequest,
+    db: Session = Depends(get_db),
+    owner: User = Depends(require_owner),
+):
+    try:
+        return verify_audit_checkpoint(
+            db=db,
+            checkpoint={
+                "checkpoint": data.checkpoint,
+                "signature": data.signature,
+            },
+        )
+
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Audit checkpoint verification is not configured.",
+        ) from exc
