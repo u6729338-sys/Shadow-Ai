@@ -1,4 +1,6 @@
 
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -8,30 +10,16 @@ class RegisterRequest(BaseModel):
         max_length=80,
         pattern=r"^[a-zA-Z0-9_.-]+$",
     )
-
-    password: str = Field(
-        min_length=12,
-        max_length=128,
-    )
+    password: str = Field(min_length=12, max_length=128)
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(
-        min_length=3,
-        max_length=80,
-    )
-
-    password: str = Field(
-        min_length=1,
-        max_length=128,
-    )
+    username: str = Field(min_length=3, max_length=80)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str = Field(
-        min_length=40,
-        max_length=256,
-    )
+    refresh_token: str = Field(min_length=40, max_length=256)
 
 
 class UserResponse(BaseModel):
@@ -53,3 +41,19 @@ class TokenResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class AuthEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int | None
+    event_type: str
+    created_at: datetime
+
+
+class AuthEventPage(BaseModel):
+    items: list[AuthEventResponse]
+    total: int
+    limit: int
+    offset: int
