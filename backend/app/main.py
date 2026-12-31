@@ -22,6 +22,7 @@ from app.memory_routes import router as memory_router
 from app.model_routes import router as model_router
 from app.auth_routes import router as auth_router
 from app.auth_admin_routes import router as auth_admin_router
+from app.security_headers import SecurityHeadersMiddleware
 
 
 @asynccontextmanager
@@ -37,6 +38,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(memory_router)
 app.include_router(model_router)
