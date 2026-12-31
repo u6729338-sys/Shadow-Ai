@@ -1,4 +1,6 @@
 
+from urllib.parse import urlparse
+
 from app.config import settings
 
 
@@ -35,6 +37,23 @@ def validate_security_configuration() -> None:
     if not settings.REDIS_URL:
         errors.append(
             "SHADOW_REDIS_URL is required for production rate limiting."
+        )
+
+    parsed_ai_url = urlparse(settings.AI_BASE_URL)
+
+    if parsed_ai_url.scheme != "https":
+        errors.append(
+            "AI_BASE_URL must use HTTPS in production."
+        )
+
+    if not parsed_ai_url.netloc:
+        errors.append(
+            "AI_BASE_URL must contain a valid hostname."
+        )
+
+    if settings.ALLOW_PAID_MODELS and not settings.REQUIRE_PAID_MODEL_APPROVAL:
+        errors.append(
+            "Paid models must require explicit approval in production."
         )
 
     if errors:
