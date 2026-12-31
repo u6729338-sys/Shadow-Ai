@@ -25,10 +25,12 @@ from app.model_routes import router as model_router
 from app.auth_routes import router as auth_router
 from app.auth_admin_routes import router as auth_admin_router
 from app.security_headers import SecurityHeadersMiddleware
+from app.security_config import validate_security_configuration
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_security_configuration()
     init_db()
     yield
 
