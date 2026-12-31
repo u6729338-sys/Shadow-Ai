@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    event,
 )
 from sqlalchemy.orm import relationship
 
@@ -127,7 +128,29 @@ class AuthEvent(Base):
         index=True,
     )
 
+    previous_hash = Column(
+        String(64),
+        nullable=False,
+    )
+
+    event_hash = Column(
+        String(64),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+
     user = relationship(
         "User",
         back_populates="auth_events",
     )
+
+
+@event.listens_for(AuthEvent, "before_update")
+def prevent_auth_event_update(mapper, connection, target):
+    raise ValueError("Authentication audit events cannot be updated.")
+
+
+@event.listens_for(AuthEvent, "before_delete")
+def prevent_auth_event_delete(mapper, connection, target):
+    raise ValueError("Authentication audit events cannot be deleted.")
