@@ -1,15 +1,15 @@
 
 import pytest
 
-from app.auth_models import AuthEvent, User
+from app.auth_models import User
 from app.config import settings
 from app.database import get_db
 from app.services.auth_service import create_access_token
+from app.services.auth_audit_service import record_auth_event
 
 
 @pytest.fixture
 def audit_users(client, monkeypatch):
-    # Test-only secret. Never use this value in production.
     monkeypatch.setattr(
         settings,
         "AUTH_SECRET_KEY",
@@ -43,16 +43,17 @@ def audit_users(client, monkeypatch):
         owner_token = create_access_token(owner.id)
         user_token = create_access_token(ordinary_user.id)
 
-        db.add_all([
-            AuthEvent(
-                user_id=owner.id,
-                event_type="login_success",
-            ),
-            AuthEvent(
-                user_id=ordinary_user.id,
-                event_type="login_failure",
-            ),
-        ])
+        record_auth_event(
+            db,
+            "login_success",
+            owner.id,
+        )
+
+        record_auth_event(
+            db,
+            "login_failure",
+            ordinary_user.id,
+        )
 
         db.commit()
 
