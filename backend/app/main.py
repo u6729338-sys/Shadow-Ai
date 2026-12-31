@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -58,6 +59,13 @@ app.add_middleware(
         "Content-Type",
     ],
 )
+
+if settings.TRUSTED_HOSTS:
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=settings.TRUSTED_HOSTS,
+        www_redirect=False,
+    )
 
 app.include_router(memory_router)
 app.include_router(model_router)
