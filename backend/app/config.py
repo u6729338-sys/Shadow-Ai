@@ -119,5 +119,16 @@ class Settings:
         "",
     ).strip()
 
+    # Cross-Origin Resource Sharing (CORS).
+    # Only explicitly listed browser origins may access the API.
+    CORS_ALLOWED_ORIGINS = [
+        origin.strip().rstrip("/")
+        for origin in os.getenv(
+            "SHADOW_CORS_ALLOWED_ORIGINS",
+            "",
+        ).split(",")
+        if origin.strip()
+    ]
+
 
 settings = Settings()
