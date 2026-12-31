@@ -146,9 +146,6 @@ class AuthEvent(Base):
     )
 
 
-@event.listens_for(AuthEvent, "before_update")
-def prevent_auth_event_update(mapper, connection, target):
-    raise ValueError("Authentication audit events cannot be updated.")
 
 
 @event.listens_for(AuthEvent, "before_delete")
