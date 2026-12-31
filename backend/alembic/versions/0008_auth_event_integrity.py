@@ -21,7 +21,6 @@ GENESIS_HASH = "0" * 64
 
 
 def _canonical_payload(
-    event_id,
     user_id,
     event_type,
     created_at,
@@ -31,7 +30,6 @@ def _canonical_payload(
         created_at = created_at.isoformat()
 
     payload = {
-        "id": event_id,
         "user_id": user_id,
         "event_type": event_type,
         "created_at": created_at,
@@ -80,7 +78,6 @@ def upgrade():
 
     for row in events:
         payload = _canonical_payload(
-            row["id"],
             row["user_id"],
             row["event_type"],
             row["created_at"],
@@ -107,19 +104,19 @@ def upgrade():
 
         previous_hash = current_hash
 
-    op.alter_column(
-        "auth_events",
-        "previous_hash",
-        existing_type=sa.String(length=64),
-        nullable=False,
-    )
+    # SQLite requires batch table recreation for this operation.
+    with op.batch_alter_table("auth_events") as batch_op:
+        batch_op.alter_column(
+            "previous_hash",
+            existing_type=sa.String(length=64),
+            nullable=False,
+        )
 
-    op.alter_column(
-        "auth_events",
-        "event_hash",
-        existing_type=sa.String(length=64),
-        nullable=False,
-    )
+        batch_op.alter_column(
+            "event_hash",
+            existing_type=sa.String(length=64),
+            nullable=False,
+        )
 
     op.create_index(
         "ix_auth_events_event_hash",
@@ -135,5 +132,6 @@ def downgrade():
         table_name="auth_events",
     )
 
-    op.drop_column("auth_events", "event_hash")
-    op.drop_column("auth_events", "previous_hash")
+    with op.batch_alter_table("auth_events") as batch_op:
+        batch_op.drop_column("event_hash")
+        batch_op.drop_column("previous_hash")
